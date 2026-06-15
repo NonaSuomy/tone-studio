@@ -1,0 +1,2215 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tone Studio</title>
+    <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+    <style>
+        :root {
+            --bg: #121212; --panel: #1e1e1e; --text: #fff; --accent: #3498db; --border: #333; --grid-bg: #1a1a1a; --grid-line: #2a2a2a;
+            --sidebar: #16212c; --sidebar-text: #85c1e9; --input-bg: #2d2d2d; --btn-history: #455a64;
+        }
+        body.light-mode {
+            --bg: #f5f5f5; --panel: #ffffff; --text: #333; --accent: #2980b9; --border: #ddd; --grid-bg: #ffffff; --grid-line: #e0e0e0;
+            --sidebar: #d6eaf8; --sidebar-text: #2980b9; --input-bg: #eee; --btn-history: #cfd8dc;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding: 15px; overflow-y: auto; min-height: 100vh; display: flex; flex-direction: column; margin: 0; box-sizing: border-box; }
+        
+        .app-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .app-title { font-size: 18px; font-weight: bold; letter-spacing: 1px; color: var(--accent); }
+        .theme-switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+        .theme-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .4s; border-radius: 34px; border: 1px solid var(--border); }
+        .slider:before { position: absolute; content: "🌙"; display: flex; align-items: center; justify-content: center; font-size: 12px; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(25px); content: "☀️"; }
+
+        .panel { background: var(--panel); padding: 12px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; margin-bottom: 12px; padding: 8px; background: rgba(52, 152, 219, 0.1); border-radius: 4px; }
+        .panel-header:hover { background: rgba(52, 152, 219, 0.2); }
+        .panel-content { overflow: hidden; transition: max-height 0.3s ease; }
+        .panel-content.collapsed { max-height: 0 !important; }
+        .row { display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+        .mod-group { display: flex; flex-direction: column; gap: 4px; }
+        .mod-group label { font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold; }
+        
+        input, select, textarea { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 6px; border-radius: 4px; font-weight: bold; }
+        
+        .song-select-row { background: rgba(52, 152, 219, 0.1); border-left: 4px solid var(--accent); padding: 10px; border-radius: 4px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; }
+        
+        .io-container { display: flex; gap: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 4px; padding: 6px; align-items: center; }
+        .io-text { flex: 1; border: none; color: var(--accent); font-family: 'Courier New', monospace; font-size: 13px; height: 42px; resize: none; outline: none; background: transparent; line-height: 1.4; word-break: break-all; white-space: pre; }
+        .action-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+        .action-btns-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+
+        button { cursor: pointer; border: none; font-weight: bold; border-radius: 4px; padding: 7px 14px; font-size: 11px; transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+        .btn-play { background: #2ecc71; color: #000; font-size: 14px; width: 50px; height: 28px; padding: 4px 8px; }
+        .btn-stop { background: #e74c3c; color: #000; font-size: 20px; width: 50px; height: 28px; font-weight: 900; padding: 4px 8px; }
+        .btn-history { background: var(--btn-history); color: var(--text); padding: 4px 10px; font-size: 18px; width: 45px; border: 1px solid var(--border); }
+
+        .placement-bar { background: var(--accent); color: white; padding: 6px 15px; border-radius: 6px 6px 0 0; display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
+        
+        #editor-wrapper { position: relative; display: flex; flex-direction: column; min-height: 600px; }
+        #editor-outer { position: relative; border: 1px solid var(--border); background: var(--grid-bg); flex: 1; overflow: hidden; border-radius: 0 0 6px 6px; }
+        #editor-container { overflow: auto; height: 100%; width: 100%; position: relative; scroll-behavior: auto; }
+        #resize-handle { position: absolute; bottom: 20px; right: 5px; width: 20px; height: 20px; background: var(--accent); cursor: nwse-resize; z-index: 1001; border-radius: 6px 0 6px 0; opacity: 0.7; transition: opacity 0.2s; }
+        #resize-handle:hover { opacity: 1; }
+        #resize-handle::before { content: '⋰'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 14px; }
+        
+        /* Stationary Playhead Fix */
+        #playhead-static { 
+            position: absolute; top: 0; left: 300px; width: 2px; height: calc(100% - 15px);
+            background: #f1c40f; box-shadow: 0 0 10px #f1c40f; z-index: 1000; pointer-events: none; 
+        }
+        
+        #piano-roll { display: grid; position: relative; width: max-content; }
+        .cell { border: 0.1px solid var(--grid-line); box-sizing: border-box; }
+        .playable:hover { background: rgba(52, 152, 219, 0.3) !important; cursor: crosshair; }
+
+        .note-label { 
+            width: 60px !important; background: var(--sidebar) !important; color: var(--sidebar-text);
+            position: sticky; left: 0; z-index: 600; font-size: 10px; font-weight: bold;
+            display: flex; align-items: center; padding-left: 8px; border-right: 3px solid var(--accent) !important; 
+        }
+
+        .active { border: 1px solid #fff; position: relative; z-index: 2; background: transparent; }
+        .active.rtttl-note { background: #27ae60 !important; }
+        .active.ch0 { background: #e74c3c !important; }
+        .active.ch1 { background: #3498db !important; }
+        .active.ch2 { background: #f39c12 !important; }
+        .active.ch3 { background: #9b59b6 !important; }
+        .active.multi-channel { background: linear-gradient(135deg, #e74c3c 0%, #e74c3c 25%, #3498db 25%, #3498db 50%, #f39c12 50%, #f39c12 75%, #9b59b6 75%, #9b59b6 100%) !important; }
+        .active-dot::after { content: '.'; position: absolute; right: 2px; bottom: -2px; color: white; font-weight: bold; font-size: 16px; }
+        .active-vibrato::before { content: '~'; position: absolute; left: 2px; top: 0px; color: white; font-weight: bold; font-size: 14px; }
+        .active-pause { font-size: 18px; display: flex; align-items: center; justify-content: center; }
+        .active-pause::before { content: 'II'; color: white; font-weight: bold; letter-spacing: 2px; }
+        .playing { background: #f1c40f !important; box-shadow: 0 0 10px #f1c40f; z-index: 5; }
+        .record-position { box-shadow: inset 0 0 0 3px #2ecc71 !important; z-index: 3; }
+        .record-position.ch0 { box-shadow: inset 0 0 0 3px #e74c3c !important; }
+        .record-position.ch1 { box-shadow: inset 0 0 0 3px #3498db !important; }
+        .record-position.ch2 { box-shadow: inset 0 0 0 3px #f39c12 !important; }
+        .record-position.ch3 { box-shadow: inset 0 0 0 3px #9b59b6 !important; }
+        .selected { box-shadow: inset 0 0 0 2px #f39c12 !important; background: rgba(243, 156, 18, 0.2) !important; z-index: 4; }
+        .chord-preview { border: 2px solid white !important; z-index: 4; }
+        .chord-preview.ch0 { background: rgba(231, 76, 60, 0.6) !important; }
+        .chord-preview.ch1 { background: rgba(52, 152, 219, 0.6) !important; }
+        .chord-preview.ch2 { background: rgba(243, 156, 18, 0.6) !important; }
+        .chord-preview.ch3 { background: rgba(155, 89, 182, 0.6) !important; }
+        .black-key { background: rgba(0,0,0,0.15); }
+        .metro-indicator { width: 10px; height: 10px; border-radius: 50%; background: #555; display: inline-block; margin-left: 5px; }
+        .metro-indicator.on { background: #f1c40f; transform: scale(1.2); }
+        
+        #contextMenu { position: absolute; background: var(--panel); border: 2px solid var(--accent); border-radius: 6px; padding: 8px; display: none; z-index: 2000; min-width: 180px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        #contextMenu .menu-header { font-weight: bold; color: var(--accent); margin-bottom: 6px; font-size: 11px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+        #contextMenu .menu-item { padding: 6px 8px; cursor: pointer; border-radius: 4px; font-size: 11px; margin: 2px 0; }
+        #contextMenu .menu-item:hover { background: var(--accent); color: white; }
+        #contextMenu .menu-divider { height: 1px; background: var(--border); margin: 4px 0; }
+        
+        .piano-toggle { position: relative; display: inline-block; width: 50px; height: 26px; }
+        .piano-toggle input { opacity: 0; width: 0; height: 0; }
+        .piano-toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #555; transition: .3s; border-radius: 26px; border: 2px solid #333; }
+        .piano-toggle-slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; }
+        .piano-toggle input:checked + .piano-toggle-slider { background-color: #2ecc71; border-color: #27ae60; }
+        .piano-toggle input:checked + .piano-toggle-slider:before { transform: translateX(24px); }
+        .piano-toggle-label { font-size: 9px; font-weight: bold; text-align: center; display: block; margin-top: 2px; }
+        
+        #piano-keyboard { display: flex; background: var(--panel); padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; justify-content: center; flex-direction: column; }
+        .piano-octave { display: flex; position: relative; margin: 0 2px; }
+        .piano-key { width: 30px; height: 120px; background: white; border: 1px solid #000; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; font-size: 9px; color: #000; font-weight: bold; transition: 0.1s; }
+        .piano-key:hover { background: #e0e0e0; }
+        .piano-key:active { background: #c0c0c0; transform: translateY(2px); }
+        .piano-key.chord-selected { background: #2ecc71; box-shadow: 0 0 10px #2ecc71; }
+        .piano-key.black { width: 20px; height: 75px; background: #000; color: white; position: absolute; z-index: 10; border: 1px solid #333; }
+        .piano-key.black:hover { background: #333; }
+        .piano-key.black:active { background: #555; }
+        .piano-key.black.chord-selected { background: #27ae60; box-shadow: 0 0 10px #2ecc71; }
+        .piano-key.c-sharp { left: 21px; }
+        .piano-key.d-sharp { left: 51px; }
+        .piano-key.f-sharp { left: 111px; }
+        .piano-key.g-sharp { left: 141px; }
+        .piano-key.a-sharp { left: 171px; }
+    </style>
+</head>
+<body onkeydown="handleKeys(event)">
+
+<div class="app-header">
+    <div class="app-title">TONE STUDIO</div>
+    <div style="display: flex; align-items: center; gap: 15px;">
+        <span id="saveStatus" style="font-size: 10px; color: #2ecc71; font-weight: bold; opacity: 0; transition: 0.5s;">SAVED ✓</span>
+        <label class="theme-switch" title="Toggle Light/Dark Mode"><input type="checkbox" id="themeSlider" onchange="toggleTheme()"><span class="slider"></span></label>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header" onclick="togglePanel('controlPanel')">
+        <span style="font-weight: bold; color: var(--accent);">⚙️ CONTROLS & SETTINGS</span>
+        <span id="controlPanelToggle" style="font-size: 18px;">▼</span>
+    </div>
+    <div id="controlPanel" class="panel-content">
+    <div class="song-select-row">
+        <div class="mod-group" style="flex: 1;"><label>🔎 Search Examples</label><input type="text" id="songSearch" placeholder="Type to filter..." oninput="filterSongs()" title="Filter the song library by name"></div>
+        <div class="mod-group" style="flex: 2;"><label>✨ Select Song</label><select id="exampleSongs" onchange="loadExampleSong()" title="Choose a pre-made song to load into the grid"></select></div>
+        <button style="background: #27ae60; color: white; padding: 6px 12px; height: 32px; align-self: flex-end;" onclick="saveToLibrary()" title="Save current song to library">💾 SAVE</button>
+    </div>
+
+    <div class="row" style="margin-bottom: 8px;">
+        <div class="mod-group"><label>Format</label>
+            <select id="formatSelect" onchange="updateFormatUI()" style="width: 100px;">
+                <option value="rtttl">RTTTL</option>
+                <option value="ptttl">PTTTL</option>
+            </select>
+        </div>
+        <div class="mod-group" id="exportModeGroup" style="display: none;"><label>Export Mode</label>
+            <select id="exportMode" onchange="updateRTTTLString()" style="width: 120px;">
+                <option value="compact">Compact</option>
+                <option value="readable">Readable</option>
+            </select>
+        </div>
+    </div>
+    <div class="mod-group" style="margin-bottom: 12px;">
+        <label>1. Import <span id="formatLabel">RTTTL</span></label>
+        <div class="io-container">
+            <textarea id="rtttlInput" class="io-text" placeholder="Paste RTTTL string here..." title="Paste an RTTTL code string here to load it"></textarea>
+            <div class="action-btns-4">
+                <button style="background:#555; color:white;" onclick="parseTextToGrid()" title="Parse the text in the box above into the editor grid">LOAD</button>
+                <button style="background:#444; color:white;" onclick="document.getElementById('fileInput').click()" title="Open a .txt file containing RTTTL">FILE</button>
+                <button style="background:var(--accent); color:white;" onclick="copyInputString()" title="Copy input text to clipboard">COPY</button>
+                <input type="file" id="fileInput" style="display:none" accept=".txt" onchange="loadFile(event)">
+            </div>
+        </div>
+    </div>
+
+    <div class="row" style="margin-bottom: 5px;">
+        <div class="mod-group"><label>Name</label><input type="text" id="songName" value="MySong" maxlength="10" oninput="updateRTTTLString()" title="The RTTTL internal name (max 10 chars)"></div>
+        <div class="mod-group"><label>Dur (d=)</label><input type="number" id="defDur" value="16" style="width: 45px;" onchange="updateRTTTLString()" title="Default note duration"></div>
+        <div class="mod-group"><label>Oct (o=)</label><input type="number" id="defOct" value="5" style="width: 45px;" onchange="updateRTTTLString()" title="Default octave"></div>
+        <div class="mod-group"><label>BPM (b=)</label><input type="number" id="defBpm" value="160" style="width: 55px;" oninput="updateBPM()" title="Beats Per Minute (tempo)"></div>
+        <div class="mod-group" id="vibratoFreqGroup" style="display: none;"><label>Freq (f=)</label><input type="number" id="defVibratoFreq" value="10" min="5" max="20" style="width: 45px;" onchange="updateRTTTLString()" title="Default vibrato frequency in Hz (PTTTL only)"></div>
+        <div class="mod-group" id="vibratoVarGroup" style="display: none;"><label>Var (v=)</label><input type="number" id="defVibratoVar" value="15" min="1" max="50" style="width: 45px;" onchange="updateRTTTLString()" title="Default vibrato variance in Hz (PTTTL only)"></div>
+    </div>
+
+    <div class="mod-group">
+        <label>Export <span id="outputLabel">RTTTL</span></label>
+        <div class="io-container">
+            <textarea id="updatedString" class="io-text" readonly title="The generated RTTTL code based on your grid notes"></textarea>
+            <div class="action-btns">
+                <button style="background:var(--accent); color:white;" onclick="copyString()" title="Copy RTTTL string to clipboard">COPY</button>
+                <button id="shareBtn" style="background:#8e44ad; color:white;" onclick="shareRTTTL()" title="Share / Copy RTTTL">SHARE</button>
+                <button style="background:#9b59b6; color:white;" onclick="downloadFile()" title="Download as .txt file">FILE</button>
+            </div>
+        </div>
+    </div>
+    <div class="mod-group">
+        <label>Audio Export</label>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <label style="font-size: 10px;">Waveform:</label>
+            <select id="waveformType" style="width: 105px;">
+                <option value="sine">Sine</option>
+                <option value="square" selected>Square</option>
+                <option value="triangle">Triangle</option>
+                <option value="sawtooth">Sawtooth</option>
+            </select>
+            <button style="background:#16a085; color:white; padding: 4px 8px; font-size: 10px;" onclick="exportWAV()" title="Export song as WAV audio file">WAV</button>
+            <button style="background:#e67e22; color:white; padding: 4px 8px; font-size: 10px;" onclick="exportMP3()" title="Export song as MP3 audio file">MP3</button>
+        </div>
+    </div>
+</div>
+
+<div id="editor-wrapper">
+    <div class="placement-bar">
+        <div style="display: flex; gap: 4px;">
+            <button class="btn-play" onclick="togglePlay()" title="Play / Pause (Spacebar)">▶ / II</button>
+            <button class="btn-stop" onclick="stopMelody()" title="Stop and reset playhead (Esc)">■</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">SPEED</label>
+            <input type="range" id="speedRate" min="0.25" max="2" step="0.25" value="1" style="width: 70px;" oninput="updateSpeedLabel()" title="Adjust playback speed multiplier">
+            <span id="speedVal" style="color: white; font-size: 10px; min-width: 32px;">1.0x</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">VOL</label>
+            <input type="range" id="masterVol" min="0" max="0.3" step="0.01" value="0.05" style="width: 60px;" oninput="updateLiveVolume()" title="Master volume control">
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+            <input type="checkbox" id="loopCheck" checked title="Loop song automatically">
+            <label style="color: white; font-size: 9px;">LOOP</label>
+        </div>
+        <div style="height: 20px; width: 1px; background: rgba(255,255,255,0.2);"></div>
+        <span style="font-size: 10px; font-weight: bold;">PLACEMENT:</span>
+        <div style="display: flex; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">Dur</label>
+            <select id="placeDur" style="background: rgba(255,255,255,0.2); color: white; border: none; padding: 2px;" title="The duration of the next note you place">
+                <option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option>
+            </select>
+            <label style="color: white; font-size: 9px;">Dot</label><input type="checkbox" id="placeDot" title="Add a dot (1.5x length) to the next note">
+        </div>
+        <div id="channelSelector" style="display: none; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">CH</label>
+            <select id="channelSelect" onchange="currentChannel = parseInt(this.value)" style="background: rgba(255,255,255,0.2); color: white; border: none; padding: 2px;">
+                <option value="0" style="background: #e74c3c;">1</option>
+                <option value="1" style="background: #3498db;">2</option>
+                <option value="2" style="background: #f39c12;">3</option>
+                <option value="3" style="background: #9b59b6;">4</option>
+            </select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+            <label style="color: white; font-size: 9px;">PREVIEW</label><input type="checkbox" id="hoverPreview" checked title="Play note sound when hovering over the grid">
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+            <label style="color: white; font-size: 9px;">♭/♯</label><input type="checkbox" id="flatSharpToggle" onchange="toggleFlatSharp()" title="Toggle between flats and sharps display">
+        </div>
+        <div id="vibratoControls" style="display: none; align-items: center; gap: 5px;">
+            <label style="color: white; font-size: 9px;">VIB</label>
+            <input type="number" id="toolbarVibratoFreq" value="10" min="5" max="20" style="width: 40px; background: rgba(255,255,255,0.2); color: white; border: none; padding: 2px; font-size: 10px;" title="Vibrato frequency (5-20 Hz)">
+            <label style="color: white; font-size: 9px;">Hz</label>
+            <input type="number" id="toolbarVibratoVariance" value="15" min="1" max="50" style="width: 40px; background: rgba(255,255,255,0.2); color: white; border: none; padding: 2px; font-size: 10px;" title="Vibrato variance (1-50 Hz)">
+            <label style="color: white; font-size: 9px;">±Hz</label>
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+            <label style="color: white; font-size: 9px;">METRO</label><input type="checkbox" id="metroSound" title="Enable audible metronome click"><div id="metroDot" class="metro-indicator"></div>
+        </div>
+        <div style="display: flex; gap: 4px;">
+            <button class="btn-history" onclick="undo()" title="Undo (Ctrl+Z)">↩</button>
+            <button class="btn-history" onclick="redo()" title="Redo (Ctrl+Y)">↪</button>
+        </div>
+        <button id="eraseBtn" style="background: #e74c3c; color: white; padding: 4px 8px;" onclick="toggleEraser()" title="Toggle Eraser Mode (E)">ERASER: OFF</button>
+        <button style="background: #e67e22; color: white; padding: 4px 8px;" onclick="confirmClearGrid()" title="Completely wipe the current grid">CLEAR</button>
+        <div style="background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 4px; font-size: 9px;" title="Hold Shift and drag to select a region, then Ctrl+C to copy and Ctrl+V to paste">
+            <span style="font-weight: bold;">TIP:</span> Shift+Drag = Select | Ctrl+C/V = Copy/Paste
+        </div>
+        <div style="flex-grow: 1;"></div>
+        <span id="zoomLabel" style="color: white; font-size: 10px; min-width: 45px;">Zoom: 22</span>
+        <button style="background: rgba(255,255,255,0.2); color: white; padding: 4px 8px;" onclick="changeZoom(-2)" title="Zoom Out (-)">-</button>
+        <button style="background: rgba(255,255,255,0.2); color: white; padding: 4px 8px;" onclick="changeZoom(2)" title="Zoom In (+)">+</button>
+    </div>
+    <div id="editor-outer">
+        <div id="playhead-static"></div>
+        <div id="editor-container">
+            <div id="piano-roll"></div>
+        </div>
+        <div id="resize-handle"></div>
+    </div>
+</div>
+
+<div id="contextMenu">
+    <div class="menu-header" id="menuHeader">Note Info</div>
+    <div id="channelMenuSection" style="display: none;">
+        <div class="menu-item" onclick="setNoteChannel(0)">Channel: 1 (Red)</div>
+        <div class="menu-item" onclick="setNoteChannel(1)">Channel: 2 (Blue)</div>
+        <div class="menu-item" onclick="setNoteChannel(2)">Channel: 3 (Orange)</div>
+        <div class="menu-item" onclick="setNoteChannel(3)">Channel: 4 (Purple)</div>
+        <div class="menu-divider"></div>
+    </div>
+    <div class="menu-item" onclick="setNoteDuration(1)">Duration: 1 (Whole)</div>
+    <div class="menu-item" onclick="setNoteDuration(2)">Duration: 2 (Half)</div>
+    <div class="menu-item" onclick="setNoteDuration(4)">Duration: 4 (Quarter)</div>
+    <div class="menu-item" onclick="setNoteDuration(8)">Duration: 8 (Eighth)</div>
+    <div class="menu-item" onclick="setNoteDuration(16)">Duration: 16 (Sixteenth)</div>
+    <div class="menu-item" onclick="setNoteDuration(32)">Duration: 32 (Thirty-second)</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" onclick="toggleNoteDot()">Toggle Dot (1.5x length)</div>
+    <div class="menu-item" onclick="toggleNoteVibrato()">Toggle Vibrato (v)</div>
+    <div class="menu-item" id="vibratoFreqMenu" style="display: none;">
+        <div style="display: flex; gap: 5px; align-items: center;">
+            <label style="font-size: 10px;">Freq:</label>
+            <input type="number" id="contextVibratoFreq" min="5" max="20" style="width: 45px; padding: 2px; font-size: 10px;" onchange="setVibratoFreq()">
+            <label style="font-size: 10px;">Var:</label>
+            <input type="number" id="contextVibratoVariance" min="1" max="50" style="width: 45px; padding: 2px; font-size: 10px;" onchange="setVibratoVariance()">
+        </div>
+    </div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" onclick="convertToPause()">Convert to Pause/Rest (p)</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" onclick="deleteNote()" style="color: #e74c3c;">Delete Note</div>
+</div>
+
+<div id="piano-keyboard">
+    <div style="display: flex; gap: 15px; align-items: flex-start; padding: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px 8px 0 0; justify-content: center;">
+        <div style="display: flex; gap: 10px;">
+            <div title="Enable recording mode - piano keys will place notes on the grid">
+                <label class="piano-toggle">
+                    <input type="checkbox" id="pianoRecordMode" onchange="toggleRecordMode()">
+                    <span class="piano-toggle-slider"></span>
+                </label>
+                <span class="piano-toggle-label">RECORD</span>
+            </div>
+            <div title="Enable chord mode - press up to 4 keys to record a chord (PTTTL: assigns to channels 1-4)">
+                <label class="piano-toggle">
+                    <input type="checkbox" id="pianoChordMode" onchange="updateChordLabel()">
+                    <span class="piano-toggle-slider"></span>
+                </label>
+                <span id="chordModeLabel" class="piano-toggle-label">CHORD 0/4</span>
+            </div>
+        </div>
+        <div style="width: 1px; height: 40px; background: var(--border);"></div>
+        <div style="display: flex; gap: 10px;">
+            <div title="Add dot to notes (1.5x duration)">
+                <label class="piano-toggle">
+                    <input type="checkbox" id="pianoDotMode">
+                    <span class="piano-toggle-slider"></span>
+                </label>
+                <span class="piano-toggle-label">DOT (.)</span>
+            </div>
+            <div title="Add vibrato effect to notes (PTTTL only)">
+                <label class="piano-toggle">
+                    <input type="checkbox" id="pianoVibratoMode">
+                    <span class="piano-toggle-slider"></span>
+                </label>
+                <span class="piano-toggle-label">VIBRATO (~)</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+                <label style="font-size: 9px; font-weight: bold; text-align: center;">FREQ/VAR</label>
+                <div style="display: flex; gap: 2px;">
+                    <input type="number" id="pianoVibratoFreq" value="10" min="5" max="20" style="width: 35px; padding: 2px; font-size: 10px;" title="Vibrato frequency (5-20 Hz)">
+                    <input type="number" id="pianoVibratoVariance" value="15" min="1" max="50" style="width: 35px; padding: 2px; font-size: 10px;" title="Vibrato variance (1-50 Hz)">
+                </div>
+            </div>
+            <div title="Record a pause/rest instead of a note">
+                <label class="piano-toggle">
+                    <input type="checkbox" id="pianoPauseMode">
+                    <span class="piano-toggle-slider"></span>
+                </label>
+                <span class="piano-toggle-label">PAUSE (∥)</span>
+            </div>
+            <button style="background: #555; color: white; padding: 8px 12px; font-size: 11px; height: 40px;" onclick="skipStep()" title="Skip forward one step (creates blank space)">SKIP →</button>
+        </div>
+        <div style="width: 1px; height: 40px; background: var(--border);"></div>
+        <div id="pianoChannelSelector" style="display: none;" title="Select which PTTTL channel to record notes to (when chord mode is OFF)">
+            <label style="font-size: 9px; font-weight: bold; text-align: center; display: block; margin-bottom: 4px;">CHANNEL</label>
+            <select id="pianoChannelSelect" onchange="currentChannel = parseInt(this.value)" style="padding: 4px 8px; font-size: 11px;">
+                <option value="0" style="background: #e74c3c; color: white;">1 (Red)</option>
+                <option value="1" style="background: #3498db; color: white;">2 (Blue)</option>
+                <option value="2" style="background: #f39c12; color: white;">3 (Orange)</option>
+                <option value="3" style="background: #9b59b6; color: white;">4 (Purple)</option>
+            </select>
+        </div>
+    </div>
+    <div style="background: var(--panel); padding: 10px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 8px 8px; display: flex; justify-content: center;">
+    </div>
+</div>
+
+<script>
+const defaultSongs = `
+007:o=5,d=4,b=320:c,8d,8d,d,2d,c,c,c,c,8d#,8d#,2d#,d,d,d,c,8d,8d,d,2d,c,c,c,c,8d#,8d#,d#,2d#,d,c#,c,c6,1b.,g,f,1g.
+7Days:o=6,d=16,b=140:g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,f,1p,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,g#,d#,8a#5,f,1p,g#,d#,8c,g#,d#,8c,g#,d#,8c,g#,d#,8c,f,1p,g#,d#,8c,g#,d#,8c,g#,d#,8c,g#,d#,8c,f,1p,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,f,1p,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,d#,c,8g#5,f,1p,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,f,1p,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,d#,c#,8a#5,f.
+Adams Family:o=5,d=8,b=160:c,4f,a,4f,c,4b4,2g,f,4e,g,4e,g4,4c,2f,c,4f,a,4f,c,4b4,2g,f,4e,c,4d,e,1f,c,d,e,f,1p,d,e,f#,g,1p,d,e,f#,g,4p,d,e,f#,g,4p,c,d,e,f
+AllStar:d=4,o=5,b=100,f=7,v=10:4gb5v,8db6,8bb5,4bb5,8ab5v,8gb5,8gb5,4b5v,8bb5,8bb5|4gb4,8gb4,8gb4,4gb4,8f4,8gb4,8gb4,4ab4,8g4,8g4|4gb4,8bb4,8db5,4db5,8db5,8db5,8db5,4eb5,8db5,8db5|4gb3,8gb3,8gb3,4gb3,8ab3,8bb3,8bb3,4ab3,8bb3,8bb3;8ab5,8ab5v,4gb5,8gb5v,8db6v,8bb5,8bb5v,8ab5,8ab5v,8gb5|8ab4,8eb4,4eb4,8eb4,8gb4,8gb4,8gb4,8f4,8f4,8eb4|8eb5,8eb5,4b4,8b4,8db5,8db5,8db5,8b4,8b4,8bb4|8b3,8b3,4eb4,8b3,8bb3,8b3,8db4,8db4,8d4,8eb4;8gb5,4eb5v,8db5v,2p,8gb5,8gb5,8db6v,8bb5,8bb5,8ab5|8eb4,4b3,8ab3,2p,8db4,8db4,8gb4,8gb4,8gb4,8f4|8bb4,4gb4,8f4,2p,8gb4,8gb4,8bb4,8db5,8db5,8db5|8db4,4b3,8ab3,2p,8bb3,8ab3,8gb3,8gb3,8gb3,8ab3;8ab5v,8gb5,8gb5,4b5v,8bb5,8bb5,8ab5,8ab5v,8gb5,8gb5|8gb4,8gb4,8eb4,4eb4,8eb4,8eb4,8eb4,8eb4,8eb4,8eb4|8db5,8db5,8bb4,4ab4,8db5,8db5,8b4,8b4,8b4,8b4|8bb3,8bb3,8eb4,4ab4,8g4,8g4,8ab4,8ab3,8b3,8b3;4db6v,8bb5v,8bb5v,4ab5v,8gb5,8gb5,4ab5v,8eb5|4gb4,8gb4,8gb4,4f4,8f4,8eb4,4eb4,8b3|4db5,8db5,8db5,4b4,8bb4,8bb4,4b4,8ab4|4bb3,8b3,8db4,4d4,8eb4,8eb4,4ab4,8ab4
+`.trim().split('\n');
+let songLibrary = defaultSongs;
+
+// Load custom songs from localStorage
+const savedSongs = localStorage.getItem('rtttl_custom_songs');
+if(savedSongs) {
+    try {
+        const customSongs = JSON.parse(savedSongs);
+        songLibrary = [...customSongs, ...defaultSongs];
+    } catch(e) {}
+}
+
+fetch('songs.txt').then(r => r.text()).then(data => {
+    if(data.trim()) { 
+        const fileSongs = data.trim().split('\n');
+        songLibrary = [...songLibrary.filter(s => !defaultSongs.includes(s)), ...fileSongs]; 
+        populateDropdown(songLibrary); 
+    }
+}).catch(() => { populateDropdown(songLibrary); });
+
+let audioCtx, masterGain, animFrame, maxMelodyStep = 0, isPaused = false, pauseOffset = 0, startTime = 0, lastStep = -1;
+let eraserMode = false;
+let useFlats = false;
+let gridWasEdited = false;
+const notesSharp = ['B','A#','A','G#','G','F#','F','E','D#','D','C#','C'];
+const notesFlat = ['B','Bb','A','Ab','G','Gb','F','E','Eb','D','Db','C'];
+let notes = notesSharp;
+const octaves = [7, 6, 5, 4, 3], totalSteps = 600;
+let currentCellSize = 22, labelWidth = 60, gridData = {}, historyStack = [], redoStack = [];
+let contextMenuTarget = null;
+let previewCtx = null;
+let userInteracted = false;
+let currentChannel = 0;
+let pianoRecordStep = 0;
+let activePianoTouches = new Set();
+let chordNotes = [];
+let chordModeWhenStarted = false;
+let isSelecting = false;
+let selectionStart = null;
+let selectedCells = new Set();
+let clipboard = [];
+let originalPTTTLString = ''; // Store original PTTTL for re-export
+
+// PTTTL: Sequential channel data structure
+let channelData = {0: [], 1: [], 2: [], 3: []};
+let isPTTTL = false;
+let defaultVibratoFreq = 10; // Default vibrato frequency (f=10)
+let defaultVibratoVariance = 15; // Default vibrato variance in Hz (v=15)
+let defaultFadeTime = 0; // Default fade time (not used yet)
+
+// Bidirectional mapping: gridPos -> channelData index
+let gridToChannelMap = {}; // {"c-C5-10": {channel: 0, index: 5}}
+
+function init() {
+    buildGrid();
+    renderGridSize(); populateDropdown(songLibrary); loadFromLocal(); loadFromURL(); initResize();
+    document.addEventListener('click', () => { userInteracted = true; document.getElementById('contextMenu').style.display = 'none'; });
+    document.addEventListener('mouseup', (e) => { 
+        if(isSelecting) {
+            isSelecting = false;
+            if(selectedCells.size > 0) {
+                console.log('Selection complete:', selectedCells.size, 'cells selected');
+            }
+        }
+    });
+    const panel = document.getElementById('controlPanel');
+    panel.style.maxHeight = panel.scrollHeight + 'px';
+    initPiano();
+}
+
+function buildGrid() {
+    const roll = document.getElementById('piano-roll'); roll.innerHTML = '';
+    const pauseLabel = document.createElement('div'); 
+    pauseLabel.className = 'cell note-label'; 
+    pauseLabel.innerText = 'P';
+    roll.appendChild(pauseLabel);
+    for(let i=0; i<totalSteps; i++) {
+        const cell = document.createElement('div'); 
+        cell.className = 'cell playable';
+        cell.id = `c-P-${i}`; 
+        cell.onclick = () => { userInteracted = true; handleCellClick('P', i); }; 
+        cell.oncontextmenu = (e) => { e.preventDefault(); userInteracted = true; showContextMenu(e, 'P', i); };
+        cell.onmousedown = (e) => { if(e.shiftKey) { e.preventDefault(); startSelection('P', i); } };
+        cell.onmouseenter = (e) => { if(isSelecting) updateSelection('P', i); };
+        roll.appendChild(cell);
+    }
+    octaves.forEach(oct => {
+        notes.forEach(note => {
+            const rowId = `${note}${oct}`;
+            const isBlack = note.includes('#') || note.includes('b');
+            const label = document.createElement('div'); label.className = `cell note-label ${isBlack ? 'black-key' : ''}`; label.innerText = rowId;
+            roll.appendChild(label);
+            for(let i=0; i<totalSteps; i++) {
+                const cell = document.createElement('div'); cell.className = `cell playable ${isBlack ? 'black-key' : ''}`;
+                cell.id = `c-${rowId}-${i}`; 
+                cell.onclick = () => { userInteracted = true; handleCellClick(rowId, i); }; 
+                cell.oncontextmenu = (e) => { e.preventDefault(); userInteracted = true; showContextMenu(e, rowId, i); };
+                cell.onmouseenter = () => { if(document.getElementById('hoverPreview').checked) playPreviewTone(getFreq(rowId), 0.05); if(isSelecting) updateSelection(rowId, i); };
+                cell.onmousedown = (e) => { if(e.shiftKey) { e.preventDefault(); startSelection(rowId, i); } };
+                roll.appendChild(cell);
+            }
+        });
+    });
+}
+
+function handleKeys(e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.key === 'Escape') { stopMelody(); clearSelection(); }
+    if (e.key === 'e' || e.key === 'E') toggleEraser();
+    if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); copySelection(); }
+    if (e.key === 'v' && e.ctrlKey) { e.preventDefault(); pasteSelection(); }
+    if (e.key === 'c' && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); toggleChordMode(); }
+    if (e.key === 'z' && e.ctrlKey) { e.preventDefault(); undo(); }
+    if (e.key === 'y' && e.ctrlKey) { e.preventDefault(); redo(); }
+    if (e.key === '=' || e.key === '+') changeZoom(2);
+    if (e.key === '-') changeZoom(-2);
+}
+
+function handleCellClick(rowId, step) {
+    if(document.getElementById('pianoRecordMode') && document.getElementById('pianoRecordMode').checked) {
+        setRecordPosition(step);
+        return;
+    }
+    if(eraserMode) {
+        const id = `c-${rowId}-${step}`;
+        if(gridData[id]) { saveHistory(); delete gridData[id]; updateNoteStyle(id); updateRTTTLString(); autoSave(); }
+    } else { toggle(rowId, step); }
+}
+
+function toggleEraser() {
+    eraserMode = !eraserMode;
+    document.getElementById('eraseBtn').innerText = `ERASER: ${eraserMode ? 'ON' : 'OFF'}`;
+    document.getElementById('editor-outer').classList.toggle('eraser-mode', eraserMode);
+}
+
+function populateDropdown(list) {
+    const dropdown = document.getElementById('exampleSongs');
+    dropdown.innerHTML = '<option value="">-- Select a Song --</option>';
+    list.forEach(line => {
+        const opt = document.createElement('option'); 
+        opt.value = line; 
+        const name = line.split(':')[0];
+        const isPTTTL = line.includes('|') || line.includes(';');
+        opt.innerText = `${name} [${isPTTTL ? 'PTTTL' : 'RTTTL'}]`;
+        dropdown.appendChild(opt);
+    });
+}
+
+function filterSongs() {
+    const query = document.getElementById('songSearch').value.toLowerCase();
+    const filtered = songLibrary.filter(s => s.toLowerCase().includes(query)); 
+    populateDropdown(filtered);
+    if(query.length > 1 && filtered.length > 0) { 
+        document.getElementById('exampleSongs').selectedIndex = 1; 
+        document.getElementById('rtttlInput').value = filtered[0];
+    }
+}
+
+function loadExampleSong() { 
+    const v = document.getElementById('exampleSongs').value; 
+    console.log('loadExampleSong - selected value:', v);
+    if(v) { 
+        document.getElementById('rtttlInput').value = v;
+        console.log('loadExampleSong - calling parseTextToGrid');
+        parseTextToGrid();
+    } 
+}
+
+function saveToLibrary() {
+    if(isPTTTL && gridWasEdited) {
+        gridToChannelData();
+    }
+    updateRTTTLString();
+    
+    const currentSong = document.getElementById('updatedString').value;
+    
+    if(!currentSong || !currentSong.includes(':')) {
+        alert('No valid song to save!');
+        return;
+    }
+    
+    const songName = currentSong.split(':')[0];
+    const savedSongs = localStorage.getItem('rtttl_custom_songs');
+    let customSongs = [];
+    
+    if(savedSongs) {
+        try { customSongs = JSON.parse(savedSongs); } catch(e) {}
+    }
+    
+    // Remove existing song with same name
+    customSongs = customSongs.filter(s => !s.startsWith(songName + ':'));
+    // Add new song at beginning
+    customSongs.unshift(currentSong);
+    
+    localStorage.setItem('rtttl_custom_songs', JSON.stringify(customSongs));
+    songLibrary = [...customSongs, ...defaultSongs];
+    populateDropdown(songLibrary);
+    
+    alert(`Saved "${songName}" to library!`);
+}
+
+function autoSave() {
+    const data = { gridData, songName: document.getElementById('songName').value, defDur: document.getElementById('defDur').value, defOct: document.getElementById('defOct').value, defBpm: document.getElementById('defBpm').value, cellSize: currentCellSize, isPTTTL, channelData };
+    localStorage.setItem('rtttl_studio_autosave', JSON.stringify(data));
+    const status = document.getElementById('saveStatus'); status.style.opacity = 1; setTimeout(() => status.style.opacity = 0, 1500);
+}
+
+function loadFromLocal() {
+    const saved = localStorage.getItem('rtttl_studio_autosave');
+    if (saved) {
+        const data = JSON.parse(saved); gridData = data.gridData || {};
+        document.getElementById('songName').value = data.songName || 'MySong';
+        document.getElementById('defDur').value = data.defDur || 16;
+        document.getElementById('defOct').value = data.defOct || 5;
+        document.getElementById('defBpm').value = data.defBpm || 160;
+        if(data.cellSize) { currentCellSize = data.cellSize; renderGridSize(); }
+        if(data.isPTTTL !== undefined) { isPTTTL = data.isPTTTL; channelData = data.channelData || {0: [], 1: [], 2: [], 3: []}; document.getElementById('formatSelect').value = isPTTTL ? 'ptttl' : 'rtttl'; updateFormatUI(); }
+        
+        // Recalculate maxMelodyStep from loaded data
+        maxMelodyStep = 0;
+        if(isPTTTL) {
+            const bpm = parseInt(document.getElementById('defBpm').value);
+            const wholeNoteDuration = (60.0 / bpm) * 4.0;
+            for(let ch = 0; ch < 4; ch++) {
+                let timeOffset = 0;
+                channelData[ch].forEach(noteData => {
+                    const step = Math.round(timeOffset / (wholeNoteDuration / 16));
+                    maxMelodyStep = Math.max(maxMelodyStep, step);
+                    let noteDuration = wholeNoteDuration / noteData.dur;
+                    if(noteData.dot) noteDuration *= 1.5;
+                    timeOffset += noteDuration;
+                });
+            }
+        } else {
+            Object.keys(gridData).forEach(key => {
+                const parts = key.split('-');
+                if(parts.length >= 3) {
+                    const step = parseInt(parts[parts.length - 1]);
+                    maxMelodyStep = Math.max(maxMelodyStep, step);
+                }
+            });
+        }
+        
+        updateZoomLabel();
+        redrawAll(scrollToFirstNote); updateRTTTLString();
+    }
+    const savedVol = localStorage.getItem('rtttl_studio_volume');
+    if(savedVol) document.getElementById('masterVol').value = savedVol;
+    
+    if(document.getElementById('pianoRecordMode').checked) {
+        setRecordPosition(0);
+    }
+}
+
+function toggle(rowId, step) {
+    saveHistory();
+    const format = document.getElementById('formatSelect').value;
+    const id = `c-${rowId}-${step}`;
+    
+    if(gridData[id]) {
+        // Delete note
+        if(isPTTTL && gridToChannelMap[id]) {
+            const {channel, index} = gridToChannelMap[id];
+            channelData[channel].splice(index, 1);
+            delete gridToChannelMap[id];
+            rebuildGridToChannelMap();
+        }
+        delete gridData[id];
+    } else { 
+        gridData[id] = { 
+            dur: document.getElementById('placeDur').value, 
+            dot: document.getElementById('placeDot').checked,
+            vibrato: false,
+            vibratoFreq: defaultVibratoFreq,
+            vibratoVariance: defaultVibratoVariance,
+            channel: format === 'ptttl' ? currentChannel : 0
+        }; 
+        playPreviewTone(getFreq(rowId), 0.15);
+        
+        // For PTTTL, append to channelData
+        if(isPTTTL) {
+            const ch = currentChannel;
+            let originalNote = rowId === 'P' ? 'p' : rowId.toLowerCase();
+            const match = rowId.match(/([A-G][#b]?)(\d)/);
+            if(match) {
+                const dOct = document.getElementById('defOct').value;
+                const baseNote = match[1].toLowerCase();
+                const oct = match[2];
+                originalNote = oct == dOct ? baseNote : baseNote + oct;
+            }
+            const newIndex = channelData[ch].length;
+            channelData[ch].push({
+                note: rowId,
+                originalNote: originalNote,
+                dur: parseInt(gridData[id].dur),
+                dot: gridData[id].dot,
+                vibrato: gridData[id].vibrato,
+                vibratoFreq: gridData[id].vibratoFreq,
+                vibratoVariance: gridData[id].vibratoVariance
+            });
+            gridToChannelMap[id] = {channel: ch, index: newIndex};
+        }
+    }
+    
+    updateNoteStyle(id); 
+    updateRTTTLString(); 
+    autoSave();
+}
+
+function redrawAll(callback) { 
+    document.querySelectorAll('.active').forEach(el => {
+        el.classList.remove('active', 'active-dot', 'active-vibrato', 'active-pause', 'ch0', 'ch1', 'ch2', 'ch3', 'multi-channel', 'rtttl-note');
+        el.style.backgroundColor = '';
+    }); 
+    Object.keys(gridData).forEach(id => updateNoteStyle(id)); 
+    if(!isPTTTL) autoFitZoom();
+    if(callback) requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+function updateNoteStyle(id) {
+    const el = document.getElementById(id); if(!el) return;
+    if(!gridData[id]) { 
+        el.classList.remove('active', 'active-dot', 'active-vibrato', 'active-pause', 'ch0', 'ch1', 'ch2', 'ch3', 'multi-channel', 'rtttl-note'); 
+        el.style.backgroundColor = '';
+        return; 
+    }
+    
+    const format = document.getElementById('formatSelect').value;
+    const [_, rowId, step] = id.split('-');
+    
+    el.classList.remove('ch0', 'ch1', 'ch2', 'ch3', 'multi-channel', 'active-pause', 'rtttl-note', 'active');
+    
+    if(rowId === 'P') {
+        el.classList.add('active-pause');
+        if(format === 'ptttl') {
+            el.classList.add('ch' + gridData[id].channel);
+            const colors = ['#e74c3c', '#3498db', '#f39c12', '#9b59b6'];
+            el.style.backgroundColor = colors[gridData[id].channel];
+        } else {
+            el.classList.add('rtttl-note');
+            el.style.backgroundColor = '#27ae60';
+        }
+    } else {
+        const channelsAtPosition = [];
+        Object.keys(gridData).forEach(key => {
+            const [__, r, s] = key.split('-');
+            if(r === rowId && s === step) {
+                channelsAtPosition.push(gridData[key].channel);
+            }
+        });
+        
+        if(format === 'ptttl' && channelsAtPosition.length === 4) {
+            el.classList.add('multi-channel');
+            el.style.backgroundColor = '';
+        } else if(format === 'ptttl') {
+            el.classList.add('ch' + gridData[id].channel);
+            const colors = ['#e74c3c', '#3498db', '#f39c12', '#9b59b6'];
+            el.style.backgroundColor = colors[gridData[id].channel];
+        } else {
+            el.classList.add('rtttl-note');
+            el.style.backgroundColor = '#27ae60';
+        }
+    }
+    
+    el.classList.add('active');
+    
+    if(gridData[id].dot) el.classList.add('active-dot'); else el.classList.remove('active-dot');
+    if(gridData[id].vibrato) el.classList.add('active-vibrato'); else el.classList.remove('active-vibrato');
+}
+
+function getFreq(name) {
+    const noteMap = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11};
+    const res = name.match(/([A-G][#b]?)(\d)/);
+    if(!res || !res[1] || !res[2]) return 0;
+    return 440 * Math.pow(2, (((parseInt(res[2]) + 1) * 12 + noteMap[res[1]]) - 69) / 12);
+}
+
+function playPreviewTone(freq, time) {
+    if(!userInteracted) return;
+    try {
+        if(!previewCtx || previewCtx.state === 'closed') {
+            previewCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if(previewCtx.state === 'suspended') {
+            previewCtx.resume();
+        }
+        const o = previewCtx.createOscillator(); const g = previewCtx.createGain();
+        o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(0.03, previewCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, previewCtx.currentTime + time);
+        o.connect(g); g.connect(previewCtx.destination); o.start(); o.stop(previewCtx.currentTime + time);
+    } catch(e) {}
+}
+
+function updateRTTTLString() {
+    const format = document.getElementById('formatSelect').value;
+    const dDur = document.getElementById('defDur').value, dOct = document.getElementById('defOct').value, dBpm = document.getElementById('defBpm').value;
+    
+    // For PTTTL, always regenerate from channelData to maintain sync
+    if(format === 'ptttl' && isPTTTL) {
+        const exportMode = document.getElementById('exportMode').value;
+        if(exportMode === 'readable') {
+            const maxNotes = Math.max(...Object.values(channelData).map(ch => ch.length), 1);
+            const notesPerBlock = 10;
+            const blocks = [];
+            
+            for(let blockStart = 0; blockStart < maxNotes; blockStart += notesPerBlock) {
+                const blockEnd = Math.min(blockStart + notesPerBlock, maxNotes);
+                const lines = [];
+                
+                for(let i = blockStart; i < blockEnd; i++) {
+                    const noteStrs = [];
+                    for(let ch = 0; ch < 4; ch++) {
+                        const note = channelData[ch][i];
+                        if(note) {
+                            if(note.note === 'P') {
+                                noteStrs.push(`${note.dur}p${note.dot ? '.' : ''}`);
+                            } else {
+                                const match = note.note.match(/([A-G][#b]?)(\d)/);
+                                if(match) {
+                                    const baseNote = match[1];
+                                    const oct = match[2];
+                                    const noteName = note.originalNote ? note.originalNote.replace(/\d/g, '') : baseNote.toLowerCase();
+                                    noteStrs.push(`${note.dur}${noteName}${oct == dOct ? '' : oct}${note.dot ? '.' : ''}`);
+                                } else {
+                                    noteStrs.push('');
+                                }
+                            }
+                        } else {
+                            noteStrs.push('');
+                        }
+                    }
+                    const maxLen = Math.max(...noteStrs.map(n => n.length), 0);
+                    const line = noteStrs.map(n => n.padEnd(maxLen + 2, ' ')).join('|');
+                    lines.push(line + ' |');
+                }
+                
+                const maxLen = Math.max(...lines.map(l => l.length), 0);
+                blocks.push(lines.join('\n') + '\n' + ' '.repeat(maxLen) + ';');
+            }
+            
+            const ptttl = `${document.getElementById('songName').value}:\nd=${dDur},o=${dOct},b=${dBpm},f=${document.getElementById('defVibratoFreq').value},v=${document.getElementById('defVibratoVar').value}:\n\n${blocks.join('\n\n\n\n')}`;
+            document.getElementById('updatedString').value = ptttl;
+        } else {
+            // Compact format with semicolon synchronization
+            const bpm = parseInt(dBpm);
+            const wholeNoteDuration = (60.0 / bpm) * 4.0;
+            const blockSize = 10; // notes per block
+            const blocks = [];
+            
+            let maxBlocks = Math.ceil(Math.max(...Object.values(channelData).map(ch => ch.length)) / blockSize);
+            
+            for(let blockIdx = 0; blockIdx < maxBlocks; blockIdx++) {
+                const blockStart = blockIdx * blockSize;
+                const blockEnd = blockStart + blockSize;
+                const channelStrings = [];
+                
+                for(let ch = 0; ch < 4; ch++) {
+                    const blockNotes = channelData[ch].slice(blockStart, blockEnd);
+                    const notes = blockNotes.map(note => {
+                        if(note.note === 'P') {
+                            return `${note.dur}p${note.dot ? '.' : ''}`;
+                        }
+                        const match = note.note.match(/([A-G][#b]?)(\d)/);
+                        if(match) {
+                            const baseNote = match[1];
+                            const oct = match[2];
+                            const noteName = note.originalNote ? note.originalNote.replace(/\d/g, '') : baseNote.toLowerCase();
+                            const vibratoStr = note.vibrato ? (note.vibratoFreq !== defaultVibratoFreq ? `v${note.vibratoFreq}` : 'v') : '';
+                            return `${note.dur}${noteName}${oct == dOct ? '' : oct}${note.dot ? '.' : ''}${vibratoStr}`;
+                        }
+                        return '';
+                    }).filter(n => n);
+                    channelStrings.push(notes.join(','));
+                }
+                blocks.push(channelStrings.join('|'));
+            }
+            
+            const ptttl = `${document.getElementById('songName').value}:d=${dDur},o=${dOct},b=${dBpm},f=${document.getElementById('defVibratoFreq').value},v=${document.getElementById('defVibratoVar').value}:${blocks.join(';')}`;
+            document.getElementById('updatedString').value = ptttl;
+        }
+    } else if(format === 'ptttl') {
+        const exportMode = document.getElementById('exportMode').value;
+        let lastFound = 0;
+        
+        // Group notes by channel
+        const channelNotes = [[],[],[],[]];
+        Object.keys(gridData).forEach(key => {
+            const d = gridData[key];
+            const parts = key.split('-');
+            if(parts.length >= 3) {
+                const step = parseInt(parts[2]);
+                lastFound = Math.max(lastFound, step);
+                
+                // Extract note name from key (e.g., "c-GB5-10" -> "GB5")
+                const rowId = parts.slice(1, -1).join('-');
+                const match = rowId.match(/([A-G]#?)(\d)/);
+                if(match) {
+                    const noteName = match[1];
+                    const oct = match[2];
+                    const noteStr = `${d.dur}${noteName.toLowerCase()}${oct == dOct ? '' : oct}${d.dot ? '.' : ''}`;
+                    channelNotes[d.channel].push(noteStr);
+                }
+            }
+        });
+        
+        if(exportMode === 'readable') {
+            // Readable format: each line has one note from each channel, blocks separated by ;
+            const maxNotes = Math.max(...channelNotes.map(ch => ch.length), 1);
+            const notesPerBlock = 10;
+            const blocks = [];
+            
+            for(let blockStart = 0; blockStart < maxNotes; blockStart += notesPerBlock) {
+                const blockEnd = Math.min(blockStart + notesPerBlock, maxNotes);
+                const lines = [];
+                
+                for(let i = blockStart; i < blockEnd; i++) {
+                    const maxLen = Math.max(...channelNotes.map(ch => ch[i] ? ch[i].length : 0), 0);
+                    const line = channelNotes.map(ch => (ch[i] || '').padEnd(maxLen + 2, ' ')).join('|');
+                    lines.push(line + ' |');
+                }
+                
+                const maxLen = Math.max(...channelNotes.map(ch => ch[blockStart] ? ch[blockStart].length : 0), 0);
+                blocks.push(lines.join('\n') + '\n' + channelNotes.map(() => ' '.repeat(maxLen + 2)).join('|') + ' ;');
+            }
+            
+            const ptttl = `${document.getElementById('songName').value}:\nd=${dDur},o=${dOct},b=${dBpm},f=${document.getElementById('defVibratoFreq').value},v=${document.getElementById('defVibratoVar').value}:\n\n${blocks.join('\n\n\n\n')}`;
+            document.getElementById('updatedString').value = ptttl;
+        } else {
+            // Compact format with blocks
+            const blockSize = 10;
+            const maxNotes = Math.max(...channelNotes.map(ch => ch.length), 1);
+            const blocks = [];
+            
+            for(let blockStart = 0; blockStart < maxNotes; blockStart += blockSize) {
+                const blockEnd = blockStart + blockSize;
+                const channelStrings = channelNotes.map(ch => ch.slice(blockStart, blockEnd).join(','));
+                blocks.push(channelStrings.join('|'));
+            }
+            
+            const ptttl = `${document.getElementById('songName').value}:d=${dDur},o=${dOct},b=${dBpm},f=${document.getElementById('defVibratoFreq').value},v=${document.getElementById('defVibratoVar').value}:${blocks.join(';')}`;
+            document.getElementById('updatedString').value = ptttl;
+        }
+        maxMelodyStep = lastFound;
+    } else {
+        let melodyParts = [], lastFound = 0;
+        for(let i=0; i<totalSteps; i++) {
+            let stepNotes = [];
+            octaves.forEach(oct => { notes.forEach(note => {
+                const d = gridData[`c-${note}${oct}-${i}`];
+                if(d) { stepNotes.push(`${d.dur}${note.toLowerCase()}${oct == dOct ? '' : oct}${d.dot ? '.' : ''}`); lastFound = i; }
+            });});
+            if(stepNotes.length > 0) melodyParts.push(stepNotes[0]);
+            else if (i < lastFound) melodyParts.push('p');
+        }
+        const rtttl = `${document.getElementById('songName').value}:d=${dDur},o=${dOct},b=${dBpm}:${melodyParts.join(',')}`;
+        document.getElementById('updatedString').value = rtttl;
+        maxMelodyStep = lastFound;
+    }
+}
+
+function parseTextToGrid() {
+    stopMelody();
+    const rawInput = document.getElementById('rtttlInput').value; if(!rawInput.includes(':')) return;
+    if(Object.keys(gridData).length > 0 && !confirm('Load this song? Current grid will be replaced.')) return;
+    saveHistory(); gridData = {}; channelData = {0: [], 1: [], 2: [], 3: []}; redrawAll();
+    
+    // Auto-detect format: if input contains | or ; it's PTTTL
+    const detectedPTTTL = rawInput.includes('|') || rawInput.includes(';');
+    if(detectedPTTTL) {
+        document.getElementById('formatSelect').value = 'ptttl';
+        updateFormatUI();
+        parsePTTTL(rawInput);
+        return;
+    }
+    
+    isPTTTL = false;
+    document.getElementById('formatSelect').value = 'rtttl';
+    updateFormatUI();
+    const parts = rawInput.split(':'); document.getElementById('songName').value = parts[0].trim();
+    const settings = parts[1].split(','); let dOct = 5, dDur = 8, dBpm = 160;
+    settings.forEach(s => { if(s.includes('o=')) dOct = parseInt(s.split('=')[1]); if(s.includes('d=')) dDur = parseInt(s.split('=')[1]); if(s.includes('b=')) dBpm = parseInt(s.split('=')[1]); });
+    document.getElementById('defDur').value = dDur; document.getElementById('defOct').value = dOct; document.getElementById('defBpm').value = dBpm;
+    let currentStep = 0;
+    parts[2].split(',').forEach(n => {
+        const m = n.trim().toLowerCase().match(/(\d+)?([a-p#]+)(\d+)?(\.)?/); if(!m) return;
+        let dur = parseInt(m[1] || dDur), note = m[2].toUpperCase(), oct = parseInt(m[3] || dOct), isDot = !!m[4];
+        if(note !== 'P') { const id = `c-${note}${oct}-${currentStep}`; gridData[id] = { dur, dot: isDot, channel: 0 }; updateNoteStyle(id); }
+        currentStep += Math.round(16 / dur * (isDot ? 1.5 : 1));
+    });
+    maxMelodyStep = currentStep;
+    updateRTTTLString(); autoSave(); 
+    redrawAll(scrollToFirstNote); 
+}
+
+function parsePTTTL(rawInput) {
+    originalPTTTLString = rawInput;
+    gridWasEdited = false;
+    
+    // Auto-detect flats vs sharps
+    const flatCount = (rawInput.match(/[dgab]b/gi) || []).length;
+    const sharpCount = (rawInput.match(/[cdfga]#/gi) || []).length;
+    const shouldUseFlats = flatCount > sharpCount;
+    
+    if(shouldUseFlats !== useFlats) {
+        useFlats = shouldUseFlats;
+        notes = useFlats ? notesFlat : notesSharp;
+        document.getElementById('flatSharpToggle').checked = useFlats;
+        buildGrid();
+        renderGridSize();
+        console.log(`Auto-detected notation: ${useFlats ? 'flats' : 'sharps'} (flats=${flatCount}, sharps=${sharpCount})`);
+    }
+    
+    const parts = rawInput.split(':');
+    document.getElementById('songName').value = parts[0].trim();
+    const settings = parts[1].split(','); let dOct = 5, dDur = 4, dBpm = 100;
+    settings.forEach(s => { 
+        if(s.includes('o=')) dOct = parseInt(s.split('=')[1]); 
+        if(s.includes('d=')) dDur = parseInt(s.split('=')[1]); 
+        if(s.includes('b=')) dBpm = parseInt(s.split('=')[1]);
+        if(s.includes('f=')) {
+            defaultVibratoFreq = parseInt(s.split('=')[1]);
+            document.getElementById('defVibratoFreq').value = defaultVibratoFreq;
+        }
+        if(s.includes('v=')) {
+            defaultVibratoVariance = parseInt(s.split('=')[1]);
+            document.getElementById('defVibratoVar').value = defaultVibratoVariance;
+        }
+    });
+    document.getElementById('defDur').value = dDur; document.getElementById('defOct').value = dOct; document.getElementById('defBpm').value = dBpm;
+    
+    isPTTTL = true;
+    channelData = {0: [], 1: [], 2: [], 3: []};
+    const wholeNoteDuration = (60.0 / dBpm) * 4.0;
+    
+    // Check if it's readable format (has semicolons) or compact format (just pipes)
+    const hasBlocks = parts[2].includes(';');
+    
+    if(hasBlocks) {
+        // Format with blocks: parse each block separately
+        const blocks = parts[2].split(';').map(b => b.trim()).filter(b => b);
+        blocks.forEach(block => {
+            const lines = block.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+            const channels = lines.join(' ').split('|').map(ch => ch.trim()).filter(ch => ch);
+            
+            channels.forEach((channelNotes, chIdx) => {
+                if(chIdx >= 4) return;
+                const notes = channelNotes.split(/[,\s]+/).map(n => n.trim()).filter(n => n && n !== '');
+                
+                notes.forEach(n => {
+                    const vibratoMatch = n.match(/v(\d+)?(?:-(\d+))?$/i);
+                    const hasVibrato = !!vibratoMatch;
+                    const vibratoFreq = vibratoMatch && vibratoMatch[1] ? parseInt(vibratoMatch[1]) : defaultVibratoFreq;
+                    const vibratoVariance = vibratoMatch && vibratoMatch[2] ? parseInt(vibratoMatch[2]) : defaultVibratoVariance;
+                    const cleanNote = n.replace(/v\d*(?:-\d+)?$/i, '').trim();
+                    
+                    const match = cleanNote.toLowerCase().match(/(\d+)?([a-gp][#b]?)(\d+)?(\.)?/);
+                    if(!match) return;
+                    let dur = parseInt(match[1] || dDur);
+                    let note = match[2].toUpperCase();
+                    let oct = parseInt(match[3] || dOct);
+                    let isDot = !!match[4];
+                    
+                    const flatMap = {'GB':'F#', 'DB':'C#', 'EB':'D#', 'AB':'G#', 'BB':'A#', 'CB':'B', 'FB':'E'};
+                    const originalNote = note.toLowerCase();
+                    note = flatMap[note] || note;
+                    
+                    const noteData = {
+                        note: note === 'P' ? 'P' : `${note}${oct}`,
+                        originalNote: note === 'P' ? 'p' : originalNote,
+                        dur, dot: isDot, vibrato: hasVibrato, vibratoFreq, vibratoVariance
+                    };
+                    channelData[chIdx].push(noteData);
+                });
+            });
+        });
+    } else {
+        // Compact format: channels separated by pipes
+        const channels = parts[2].split('|').map(ch => ch.trim()).filter(ch => ch);
+        
+        channels.forEach((channelNotes, chIdx) => {
+            if(chIdx >= 4) return;
+            const notes = channelNotes.split(',').map(n => n.trim()).filter(n => n && n !== '');
+            
+            notes.forEach(n => {
+                const vibratoMatch = n.match(/v(\d+)?(?:-(\d+))?$/i);
+                const hasVibrato = !!vibratoMatch;
+                const vibratoFreq = vibratoMatch && vibratoMatch[1] ? parseInt(vibratoMatch[1]) : defaultVibratoFreq;
+                const vibratoVariance = vibratoMatch && vibratoMatch[2] ? parseInt(vibratoMatch[2]) : defaultVibratoVariance;
+                const cleanNote = n.replace(/v\d*(?:-\d+)?$/i, '').trim();
+                
+                const match = cleanNote.toLowerCase().match(/(\d+)?([a-gp][#b]?)(\d+)?(\.)?/);
+                if(!match) return;
+                let dur = parseInt(match[1] || dDur);
+                let note = match[2].toUpperCase();
+                let oct = parseInt(match[3] || dOct);
+                let isDot = !!match[4];
+                
+                const flatMap = {'GB':'F#', 'DB':'C#', 'EB':'D#', 'AB':'G#', 'BB':'A#', 'CB':'B', 'FB':'E'};
+                const originalNote = note.toLowerCase();
+                note = flatMap[note] || note;
+                
+                if(note === 'P') {
+                    channelData[chIdx].push({note: 'P', originalNote: 'p', dur, dot: isDot, vibrato: false, vibratoFreq: defaultVibratoFreq, vibratoVariance: defaultVibratoVariance});
+                } else {
+                    channelData[chIdx].push({note: `${note}${oct}`, originalNote: originalNote, dur, dot: isDot, vibrato: hasVibrato, vibratoFreq, vibratoVariance});
+                }
+            });
+        });
+    }
+    
+    // Convert to grid for visualization and build mapping
+    gridData = {};
+    gridToChannelMap = {};
+    maxMelodyStep = 0;
+    console.log('parsePTTTL - converting to grid, useFlats:', useFlats, 'notes:', notes);
+    const sharpToFlat = {'C#':'Db','D#':'Eb','F#':'Gb','G#':'Ab','A#':'Bb'};
+    for(let ch = 0; ch < 4; ch++) {
+        let timeOffset = 0;
+        channelData[ch].forEach((noteData, idx) => {
+            const step = Math.round(timeOffset / (wholeNoteDuration / 16));
+            let gridNote = noteData.note;
+            if(gridNote !== 'P' && useFlats) {
+                const match = gridNote.match(/([A-G]#?)(\d)/);
+                if(match) {
+                    const converted = sharpToFlat[match[1]] || match[1];
+                    gridNote = converted + match[2];
+                }
+            }
+            const id = gridNote === 'P' ? `c-P-${step}` : `c-${gridNote}-${step}`;
+            console.log(`Ch${ch}[${idx}]: note=${noteData.note}, originalNote=${noteData.originalNote}, gridNote=${gridNote}, id=${id}`);
+            gridData[id] = {dur: noteData.dur, dot: noteData.dot, vibrato: noteData.vibrato || false, vibratoFreq: noteData.vibratoFreq || defaultVibratoFreq, vibratoVariance: noteData.vibratoVariance || defaultVibratoVariance, channel: ch, originalNote: noteData.originalNote};
+            gridToChannelMap[id] = {channel: ch, index: idx};
+            let noteDuration = wholeNoteDuration / noteData.dur;
+            if(noteData.dot) noteDuration *= 1.5;
+            timeOffset += noteDuration;
+            maxMelodyStep = Math.max(maxMelodyStep, step);
+        });
+    }
+    
+    // Set to minimum zoom for PTTTL
+    currentCellSize = 12;
+    renderGridSize();
+    
+    console.log('parsePTTTL - before redrawAll, channelData:', channelData);
+    
+    // Redraw all notes at once after parsing is complete - use requestAnimationFrame to ensure DOM is ready
+    requestAnimationFrame(() => {
+        Object.keys(gridData).forEach(id => {
+            const el = document.getElementById(id);
+            if(!el) console.warn('Missing cell:', id);
+            else updateNoteStyle(id);
+        });
+        redrawAll(scrollToFirstNote);
+    });
+    
+    console.log('parsePTTTL - after redrawAll, before updateRTTTLString, channelData:', channelData);
+    updateRTTTLString(); 
+    console.log('parsePTTTL - after updateRTTTLString, export:', document.getElementById('updatedString').value);
+    autoSave();
+}
+
+function updateFormatUI() {
+    const format = document.getElementById('formatSelect').value;
+    document.getElementById('formatLabel').innerText = format.toUpperCase();
+    document.getElementById('outputLabel').innerText = format.toUpperCase();
+    document.getElementById('rtttlInput').placeholder = format === 'ptttl' ? 'Paste PTTTL string here...' : 'Paste RTTTL string here...';
+    document.getElementById('channelSelector').style.display = format === 'ptttl' ? 'flex' : 'none';
+    document.getElementById('pianoChannelSelector').style.display = format === 'ptttl' ? 'block' : 'none';
+    document.getElementById('exportModeGroup').style.display = format === 'ptttl' ? 'block' : 'none';
+    document.getElementById('vibratoControls').style.display = format === 'ptttl' ? 'flex' : 'none';
+    document.getElementById('vibratoFreqGroup').style.display = format === 'ptttl' ? 'flex' : 'none';
+    document.getElementById('vibratoVarGroup').style.display = format === 'ptttl' ? 'flex' : 'none';
+    updateRTTTLString();
+}
+
+function togglePlay() {
+    userInteracted = true;
+    if (!audioCtx || audioCtx.state === 'closed') { pauseOffset = 0; playMelody(); }
+    else if (audioCtx.state === 'running') { isPaused = true; pauseOffset += audioCtx.currentTime - startTime; audioCtx.suspend(); cancelAnimationFrame(animFrame); }
+    else { isPaused = false; audioCtx.resume(); startTime = audioCtx.currentTime; render(); }
+}
+
+function playMelody() {
+    if(audioCtx) audioCtx.close();
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)(); masterGain = audioCtx.createGain();
+    masterGain.gain.value = parseFloat(document.getElementById('masterVol').value);
+    masterGain.connect(audioCtx.destination);
+    isPaused = false; startTime = audioCtx.currentTime;
+    const bpm = parseInt(document.getElementById('defBpm').value), speed = parseFloat(document.getElementById('speedRate').value);
+    const waveform = document.getElementById('waveformType').value;
+    
+    if(isPTTTL) {
+        // PTTTL: Sequential channel playback
+        const wholeNoteDuration = (60.0 / bpm) * 4.0 / speed;
+        for(let ch = 0; ch < 4; ch++) {
+            let timeOffset = 0;
+            channelData[ch].forEach(noteData => {
+                const freq = getFreq(noteData.note);
+                if(freq && !isNaN(freq)) {
+                    const schedTime = startTime + timeOffset;
+                    let duration = (wholeNoteDuration / noteData.dur) * (noteData.dot ? 1.5 : 1);
+                    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                    o.type = waveform;
+                    
+                    if(noteData.vibrato && noteData.vibratoFreq) {
+                        // Apply vibrato: frequency modulation
+                        const vibratoVariance = noteData.vibratoVariance || defaultVibratoVariance;
+                        const vibratoOsc = audioCtx.createOscillator();
+                        const vibratoGain = audioCtx.createGain();
+                        vibratoOsc.frequency.value = noteData.vibratoFreq; // Vibrato rate in Hz
+                        vibratoGain.gain.value = vibratoVariance; // Variance in Hz
+                        vibratoOsc.connect(vibratoGain);
+                        vibratoGain.connect(o.frequency);
+                        o.frequency.setValueAtTime(freq, schedTime);
+                        vibratoOsc.start(schedTime);
+                        vibratoOsc.stop(schedTime + duration);
+                    } else {
+                        o.frequency.setValueAtTime(freq, schedTime);
+                    }
+                    
+                    g.gain.setValueAtTime(0.25, schedTime);
+                    g.gain.setValueAtTime(0, schedTime + duration - 0.005);
+                    o.connect(g); g.connect(masterGain); o.start(schedTime); o.stop(schedTime + duration);
+                }
+                timeOffset += (wholeNoteDuration / noteData.dur) * (noteData.dot ? 1.5 : 1);
+            });
+        }
+    } else {
+        // RTTTL: Grid-based playback
+        const stepTime = (60 / bpm / 4) / speed;
+        const channelGains = [1.0];
+        Object.keys(gridData).forEach(key => {
+            const [_, rowId, step] = key.split('-'); const data = gridData[key];
+            const freq = getFreq(rowId);
+            if(!freq || isNaN(freq)) return;
+            const noteStart = parseInt(step) * stepTime;
+            if (noteStart >= pauseOffset) {
+                const schedTime = startTime + (noteStart - pauseOffset);
+                let duration = ((60/bpm*4/speed) / parseInt(data.dur)) * (data.dot ? 1.5 : 1);
+                const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.type = waveform; o.frequency.setValueAtTime(freq, schedTime);
+                g.gain.setValueAtTime(1.0, schedTime); g.gain.setValueAtTime(0, schedTime + duration - 0.005);
+                o.connect(g); g.connect(masterGain); o.start(schedTime); o.stop(schedTime + duration);
+            }
+        });
+    }
+    render();
+}
+
+function render() {
+    if (!audioCtx || isPaused) return;
+    const bpm = parseInt(document.getElementById('defBpm').value), speed = parseFloat(document.getElementById('speedRate').value);
+    const stepTime = (60 / bpm / 4) / speed;
+    const totalElapsed = pauseOffset + (audioCtx.currentTime - startTime);
+    const currentStep = Math.floor(totalElapsed / stepTime);
+    
+    // STATIONARY PLAYHEAD: Container scrolls relative to playhead at 300px
+    const scrollPos = (currentStep * currentCellSize) - 300 + labelWidth;
+    document.getElementById('editor-container').scrollLeft = scrollPos;
+
+    if(currentStep !== lastStep) {
+        if(currentStep % 4 === 0) {
+            document.getElementById('metroDot').classList.add('on');
+            if(document.getElementById('metroSound').checked) {
+                const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.frequency.value = 800; g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.05); o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.05);
+            }
+            setTimeout(() => { document.getElementById('metroDot').classList.remove('on'); }, 100);
+        }
+        document.querySelectorAll('.playing').forEach(el => el.classList.remove('playing'));
+        const playingNotes = [];
+        Object.keys(gridData).forEach(key => { 
+            if(key.endsWith(`-${currentStep}`)) {
+                const el = document.getElementById(key);
+                if(el) { el.classList.add('playing'); playingNotes.push(el); }
+            }
+        });
+        if(playingNotes.length > 0) {
+            playingNotes[0].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+        }
+        lastStep = currentStep;
+    }
+    if (currentStep > maxMelodyStep + 16) { if(document.getElementById('loopCheck').checked) { pauseOffset = 0; playMelody(); } else stopMelody(); return; }
+    animFrame = requestAnimationFrame(render);
+}
+
+function stopMelody() { if(audioCtx) audioCtx.close(); audioCtx = null; cancelAnimationFrame(animFrame); document.querySelectorAll('.playing').forEach(el => el.classList.remove('playing')); scrollToFirstNote(); }
+function updateLiveVolume() { 
+    const vol = parseFloat(document.getElementById('masterVol').value);
+    if (masterGain) masterGain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.02); 
+    localStorage.setItem('rtttl_studio_volume', vol);
+}
+function updateSpeedLabel() { document.getElementById('speedVal').innerText = parseFloat(document.getElementById('speedRate').value).toFixed(1) + 'x'; }
+function updateBPM() { updateRTTTLString(); autoSave(); }
+function changeZoom(delta) { currentCellSize = Math.min(Math.max(currentCellSize + delta, 12), 50); renderGridSize(); updateZoomLabel(); autoSave(); }
+function updateZoomLabel() { document.getElementById('zoomLabel').innerText = `Zoom: ${currentCellSize}`; }
+function autoFitZoom() {
+    const container = document.getElementById('editor-outer');
+    const availableHeight = container.clientHeight;
+    const numRows = octaves.length * notes.length;
+    const idealSize = Math.floor(availableHeight / numRows);
+    currentCellSize = Math.min(Math.max(idealSize, 12), 50);
+    renderGridSize();
+    updateZoomLabel();
+}
+function initResize() {
+    const handle = document.getElementById('resize-handle');
+    const container = document.getElementById('editor-outer');
+    let isResizing = false, startY, startHeight;
+    handle.onmousedown = (e) => {
+        isResizing = true; startY = e.clientY; startHeight = container.clientHeight;
+        e.preventDefault();
+    };
+    document.onmousemove = (e) => {
+        if(!isResizing) return;
+        const delta = e.clientY - startY;
+        const newHeight = startHeight + delta;
+        container.style.height = newHeight + 'px';
+        autoFitZoom();
+    };
+    document.onmouseup = () => { isResizing = false; };
+}
+function renderGridSize() {
+    const roll = document.getElementById('piano-roll'); 
+    roll.style.gridTemplateColumns = `${labelWidth}px repeat(${totalSteps}, ${currentCellSize}px)`;
+    document.querySelectorAll('.cell').forEach(c => { c.style.width = currentCellSize + 'px'; c.style.height = currentCellSize + 'px'; });
+}
+function confirmClearGrid() { 
+    if (confirm("Clear grid?")) { 
+        saveHistory(); 
+        gridData = {}; 
+        channelData = {0: [], 1: [], 2: [], 3: []}; 
+        maxMelodyStep = 0;
+        redrawAll(); 
+        updateRTTTLString(); 
+        autoSave();
+        document.getElementById('editor-container').scrollLeft = 0;
+        document.getElementById('editor-container').scrollTop = 0;
+    } 
+}
+
+function scrollToFirstNote() {
+    const container = document.getElementById('editor-container');
+    container.scrollLeft = 0;
+    container.scrollTop = 0;
+}
+
+function saveHistory() { historyStack.push(JSON.stringify(gridData)); if(historyStack.length > 50) historyStack.shift(); redoStack = []; }
+function undo() { if(historyStack.length > 0) { redoStack.push(JSON.stringify(gridData)); gridData = JSON.parse(historyStack.pop()); redrawAll(); updateRTTTLString(); autoSave(); } }
+function redo() { if(redoStack.length > 0) { historyStack.push(JSON.stringify(gridData)); gridData = JSON.parse(redoStack.pop()); redrawAll(); updateRTTTLString(); autoSave(); } }
+function copyString() { const t = document.getElementById("updatedString"); t.select(); document.execCommand("copy"); }
+function copyInputString() { const t = document.getElementById("rtttlInput"); t.select(); document.execCommand("copy"); }
+function downloadFile() { const blob = new Blob([document.getElementById('updatedString').value], { type: 'text/plain' }); const a = document.createElement('a'); a.download = `${document.getElementById('songName').value}.txt`; a.href = URL.createObjectURL(blob); a.click(); }
+function loadFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { document.getElementById('rtttlInput').value = ev.target.result; parseTextToGrid(); }; r.readAsText(f); }
+function toggleTheme() { document.body.classList.toggle('light-mode', document.getElementById('themeSlider').checked); }
+
+function toggleFlatSharp() {
+    console.log('toggleFlatSharp - before:', {useFlats, gridDataKeys: Object.keys(gridData).slice(0,5)});
+    useFlats = document.getElementById('flatSharpToggle').checked;
+    notes = useFlats ? notesFlat : notesSharp;
+    const oldGridData = {...gridData};
+    const sharpToFlat = {'c#':'db','d#':'eb','f#':'gb','g#':'ab','a#':'bb','C#':'Db','D#':'Eb','F#':'Gb','G#':'Ab','A#':'Bb'};
+    const flatToSharp = {'db':'c#','eb':'d#','gb':'f#','ab':'g#','bb':'a#','Db':'C#','Eb':'D#','Gb':'F#','Ab':'G#','Bb':'A#'};
+    const convertMap = useFlats ? sharpToFlat : flatToSharp;
+    gridData = {};
+    Object.keys(oldGridData).forEach(key => {
+        const parts = key.split('-');
+        if(parts[1] === 'P') {
+            gridData[key] = oldGridData[key];
+        } else {
+            const match = parts[1].match(/([A-G][#b]?)(\d)/);
+            if(match) {
+                const note = match[1];
+                const oct = match[2];
+                const newNote = convertMap[note] || note;
+                const newKey = `c-${newNote}${oct}-${parts[2]}`;
+                const data = {...oldGridData[key]};
+                if(data.originalNote) {
+                    const origBase = data.originalNote.replace(/\d/g, '');
+                    data.originalNote = convertMap[origBase] || origBase;
+                }
+                console.log(`Converting: ${key} -> ${newKey}, originalNote: ${oldGridData[key].originalNote} -> ${data.originalNote}`);
+                gridData[newKey] = data;
+            }
+        }
+    });
+    if(isPTTTL) {
+        for(let ch = 0; ch < 4; ch++) {
+            channelData[ch].forEach(noteData => {
+                if(noteData.originalNote && noteData.originalNote !== 'p') {
+                    const origBase = noteData.originalNote.replace(/\d/g, '');
+                    const newOrig = convertMap[origBase] || origBase;
+                    console.log(`Ch${ch}: originalNote ${noteData.originalNote} -> ${newOrig}`);
+                    noteData.originalNote = newOrig;
+                }
+            });
+        }
+    }
+    console.log('toggleFlatSharp - after:', {useFlats, gridDataKeys: Object.keys(gridData).slice(0,5)});
+    buildGrid();
+    renderGridSize();
+    redrawAll();
+    updateRTTTLString();
+}
+
+function shareRTTTL() {
+    const rtttlString = document.getElementById('updatedString').value;
+    const shareBtn = document.getElementById('shareBtn');
+    const encoded = btoa(rtttlString);
+    const shareURL = `${window.location.origin}${window.location.pathname}?s=${encoded}`;
+    navigator.clipboard.writeText(shareURL).then(() => {
+        const originalText = shareBtn.innerText;
+        shareBtn.innerText = 'COPIED!';
+        shareBtn.style.background = '#27ae60';
+        setTimeout(() => {
+            shareBtn.innerText = originalText;
+            shareBtn.style.background = '#8e44ad';
+        }, 2000);
+    }).catch(() => {
+        alert('Share URL: ' + shareURL);
+    });
+}
+
+function loadFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('s');
+    if(encoded) {
+        try {
+            const rtttl = atob(encoded);
+            document.getElementById('rtttlInput').value = rtttl;
+            parseTextToGrid();
+        } catch(e) {}
+    }
+}
+
+function showContextMenu(e, rowId, step) {
+    const id = `c-${rowId}-${step}`;
+    const menu = document.getElementById('contextMenu');
+    const data = gridData[id];
+    if(!data) return;
+    contextMenuTarget = id;
+    const channelInfo = isPTTTL ? ` • Ch${data.channel + 1}` : '';
+    const durStr = data.dur + (rowId === 'P' ? 'p' : rowId.toLowerCase());
+    const dotInfo = data.dot ? 'Yes' : 'No';
+    const vibratoInfo = data.vibrato ? `Yes (${data.vibratoFreq || defaultVibratoFreq}Hz, ±${data.vibratoVariance || defaultVibratoVariance}Hz)` : 'No';
+    const isPause = rowId === 'P';
+    
+    if(isPause) {
+        document.getElementById('menuHeader').innerText = `Rest/Pause • ${data.dur}p${data.dot ? '.' : ''}${channelInfo}\nDotted: ${dotInfo}`;
+        document.getElementById('vibratoFreqMenu').style.display = 'none';
+    } else {
+        document.getElementById('menuHeader').innerText = `Note: ${rowId} • ${durStr}${data.dot ? '.' : ''}${data.vibrato ? 'v' : ''}${channelInfo}\nDotted: ${dotInfo} • Vibrato: ${vibratoInfo}`;
+        document.getElementById('vibratoFreqMenu').style.display = data.vibrato ? 'block' : 'none';
+        document.getElementById('contextVibratoFreq').value = data.vibratoFreq || defaultVibratoFreq;
+        document.getElementById('contextVibratoVariance').value = data.vibratoVariance || defaultVibratoVariance;
+    }
+    document.getElementById('channelMenuSection').style.display = isPTTTL ? 'block' : 'none';
+    menu.style.left = e.pageX + 'px';
+    menu.style.top = e.pageY + 'px';
+    menu.style.display = 'block';
+}
+
+function setNoteDuration(dur) {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    gridData[contextMenuTarget].dur = dur;
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].dur = dur;
+    }
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function toggleNoteDot() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    gridData[contextMenuTarget].dot = !gridData[contextMenuTarget].dot;
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].dot = gridData[contextMenuTarget].dot;
+    }
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function toggleNoteVibrato() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    gridData[contextMenuTarget].vibrato = !gridData[contextMenuTarget].vibrato;
+    if(gridData[contextMenuTarget].vibrato) {
+        if(!gridData[contextMenuTarget].vibratoFreq) gridData[contextMenuTarget].vibratoFreq = defaultVibratoFreq;
+        if(!gridData[contextMenuTarget].vibratoVariance) gridData[contextMenuTarget].vibratoVariance = defaultVibratoVariance;
+    }
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].vibrato = gridData[contextMenuTarget].vibrato;
+        channelData[channel][index].vibratoFreq = gridData[contextMenuTarget].vibratoFreq;
+        channelData[channel][index].vibratoVariance = gridData[contextMenuTarget].vibratoVariance;
+    }
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function setVibratoFreq() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    const freq = parseInt(document.getElementById('contextVibratoFreq').value);
+    gridData[contextMenuTarget].vibratoFreq = Math.max(5, Math.min(20, freq));
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].vibratoFreq = gridData[contextMenuTarget].vibratoFreq;
+    }
+    updateRTTTLString(); autoSave();
+}
+
+function setVibratoVariance() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    const variance = parseInt(document.getElementById('contextVibratoVariance').value);
+    gridData[contextMenuTarget].vibratoVariance = Math.max(1, Math.min(50, variance));
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].vibratoVariance = gridData[contextMenuTarget].vibratoVariance;
+    }
+    updateRTTTLString(); autoSave();
+}
+
+function convertToPause() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    const oldData = gridData[contextMenuTarget];
+    saveHistory();
+    const [_, rowId, step] = contextMenuTarget.split('-');
+    
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel][index].note = 'P';
+        channelData[channel][index].originalNote = 'p';
+        delete gridToChannelMap[contextMenuTarget];
+    }
+    
+    delete gridData[contextMenuTarget];
+    const newId = `c-P-${step}`;
+    gridData[newId] = { dur: oldData.dur, dot: oldData.dot, channel: oldData.channel || 0 };
+    
+    if(isPTTTL) {
+        gridToChannelMap[newId] = gridToChannelMap[contextMenuTarget] || {channel: oldData.channel, index: 0};
+    }
+    
+    updateNoteStyle(contextMenuTarget);
+    updateNoteStyle(newId);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function deleteNote() {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel, index} = gridToChannelMap[contextMenuTarget];
+        channelData[channel].splice(index, 1);
+        delete gridToChannelMap[contextMenuTarget];
+        rebuildGridToChannelMap();
+    }
+    
+    delete gridData[contextMenuTarget];
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function setNoteChannel(channel) {
+    if(!contextMenuTarget || !gridData[contextMenuTarget]) return;
+    saveHistory();
+    
+    if(isPTTTL && gridToChannelMap[contextMenuTarget]) {
+        const {channel: oldCh, index} = gridToChannelMap[contextMenuTarget];
+        const noteData = channelData[oldCh][index];
+        channelData[oldCh].splice(index, 1);
+        const newIndex = channelData[channel].length;
+        channelData[channel].push(noteData);
+        gridToChannelMap[contextMenuTarget] = {channel, index: newIndex};
+        rebuildGridToChannelMap();
+    }
+    
+    gridData[contextMenuTarget].channel = channel;
+    updateNoteStyle(contextMenuTarget);
+    updateRTTTLString(); autoSave();
+    document.getElementById('contextMenu').style.display = 'none';
+}
+
+function exportWAV() {
+    const sampleRate = 44100;
+    const buffer = generateAudioBuffer(sampleRate);
+    const wavData = encodeWAV(buffer, sampleRate);
+    const blob = new Blob([wavData], { type: 'audio/wav' });
+    const a = document.createElement('a');
+    const waveform = document.getElementById('waveformType').value;
+    a.download = `${document.getElementById('songName').value}_${waveform}.wav`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+}
+
+function encodeWAV(samples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    
+    const writeString = (offset, string) => {
+        for(let i = 0; i < string.length; i++) {
+            view.setUint8(offset + i, string.charCodeAt(i));
+        }
+    };
+    
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    
+    let offset = 44;
+    for(let i = 0; i < samples.length; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+    }
+    
+    return buffer;
+}
+
+function exportMP3() {
+    const sampleRate = 44100;
+    const buffer = generateAudioBuffer(sampleRate);
+    
+    const mp3encoder = new lamejs.Mp3Encoder(1, sampleRate, 128);
+    const samples = new Int16Array(buffer.length);
+    for(let i = 0; i < buffer.length; i++) {
+        const s = Math.max(-1, Math.min(1, buffer[i]));
+        samples[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    
+    const mp3Data = [];
+    const sampleBlockSize = 1152;
+    for(let i = 0; i < samples.length; i += sampleBlockSize) {
+        const sampleChunk = samples.subarray(i, i + sampleBlockSize);
+        const mp3buf = mp3encoder.encodeBuffer(sampleChunk);
+        if(mp3buf.length > 0) {
+            mp3Data.push(mp3buf);
+        }
+    }
+    const mp3buf = mp3encoder.flush();
+    if(mp3buf.length > 0) {
+        mp3Data.push(mp3buf);
+    }
+    
+    const blob = new Blob(mp3Data, { type: 'audio/mp3' });
+    const a = document.createElement('a');
+    const waveform = document.getElementById('waveformType').value;
+    a.download = `${document.getElementById('songName').value}_${waveform}.mp3`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+}
+
+function generateAudioBuffer(sampleRate) {
+    const bpm = parseInt(document.getElementById('defBpm').value);
+    const wholeNoteDuration = (60.0 / bpm) * 4.0;
+    const waveform = document.getElementById('waveformType').value;
+    
+    const generateWave = (freq, t) => {
+        const phase = 2 * Math.PI * freq * t;
+        switch(waveform) {
+            case 'sine': return Math.sin(phase);
+            case 'square': return Math.sign(Math.sin(phase));
+            case 'triangle': return (2 / Math.PI) * Math.asin(Math.sin(phase));
+            case 'sawtooth': return 2 * (freq * t - Math.floor(freq * t + 0.5));
+            default: return Math.sin(phase);
+        }
+    };
+    
+    let totalDuration = 0;
+    if(isPTTTL) {
+        for(let ch = 0; ch < 4; ch++) {
+            let chDuration = 0;
+            channelData[ch].forEach(noteData => {
+                chDuration += (wholeNoteDuration / noteData.dur) * (noteData.dot ? 1.5 : 1);
+            });
+            totalDuration = Math.max(totalDuration, chDuration);
+        }
+    } else {
+        const stepTime = (60 / bpm / 4);
+        totalDuration = (maxMelodyStep + 16) * stepTime;
+    }
+    
+    const numSamples = Math.ceil(totalDuration * sampleRate);
+    const buffer = new Float32Array(numSamples);
+    
+    if(isPTTTL) {
+        for(let ch = 0; ch < 4; ch++) {
+            let timeOffset = 0;
+            channelData[ch].forEach(noteData => {
+                const freq = getFreq(noteData.note);
+                if(freq && !isNaN(freq)) {
+                    const startSample = Math.floor(timeOffset * sampleRate);
+                    const duration = (wholeNoteDuration / noteData.dur) * (noteData.dot ? 1.5 : 1);
+                    const numNoteSamples = Math.floor(duration * sampleRate);
+                    
+                    let phase = 0;
+                    for(let i = 0; i < numNoteSamples && startSample + i < numSamples; i++) {
+                        const t = i / sampleRate;
+                        let currentFreq = freq;
+                        if(noteData.vibrato && noteData.vibratoFreq) {
+                            const vibratoVariance = noteData.vibratoVariance || defaultVibratoVariance;
+                            const vibratoOffset = vibratoVariance * Math.sin(2 * Math.PI * noteData.vibratoFreq * t);
+                            currentFreq = freq + vibratoOffset;
+                        }
+                        
+                        // Generate wave using accumulated phase
+                        const sample = (() => {
+                            const p = phase;
+                            switch(waveform) {
+                                case 'sine': return Math.sin(p);
+                                case 'square': return Math.sign(Math.sin(p));
+                                case 'triangle': return (2 / Math.PI) * Math.asin(Math.sin(p));
+                                case 'sawtooth': return 2 * ((p / (2 * Math.PI)) % 1 - 0.5);
+                                default: return Math.sin(p);
+                            }
+                        })();
+                        
+                        buffer[startSample + i] += 0.25 * sample;
+                        phase += 2 * Math.PI * currentFreq / sampleRate;
+                    }
+                }
+                timeOffset += (wholeNoteDuration / noteData.dur) * (noteData.dot ? 1.5 : 1);
+            });
+        }
+    } else {
+        const stepTime = (60 / bpm / 4);
+        Object.keys(gridData).forEach(key => {
+            const [_, rowId, step] = key.split('-');
+            const data = gridData[key];
+            const freq = getFreq(rowId);
+            if(!freq || isNaN(freq)) return;
+            const noteStart = parseInt(step) * stepTime;
+            const startSample = Math.floor(noteStart * sampleRate);
+            const duration = (wholeNoteDuration / parseInt(data.dur)) * (data.dot ? 1.5 : 1);
+            const numNoteSamples = Math.floor(duration * sampleRate);
+            for(let i = 0; i < numNoteSamples && startSample + i < numSamples; i++) {
+                const t = (noteStart + i / sampleRate);
+                buffer[startSample + i] += generateWave(freq, t);
+            }
+        });
+    }
+    
+    return buffer;
+}
+
+function togglePanel(panelId) {
+    const panel = document.getElementById(panelId);
+    const toggle = document.getElementById(panelId + 'Toggle');
+    if(panel.classList.contains('collapsed')) {
+        panel.style.maxHeight = panel.scrollHeight + 'px';
+        panel.classList.remove('collapsed');
+        toggle.innerText = '▼';
+    } else {
+        panel.style.maxHeight = panel.scrollHeight + 'px';
+        setTimeout(() => {
+            panel.style.maxHeight = '0';
+            panel.classList.add('collapsed');
+            toggle.innerText = '▶';
+        }, 10);
+    }
+}
+
+function initPiano() {
+    const keyboardContainer = document.querySelector('#piano-keyboard > div:last-child');
+    
+    for(let oct = 3; oct <= 7; oct++) {
+        const octaveDiv = document.createElement('div');
+        octaveDiv.className = 'piano-octave';
+        
+        // White keys
+        ['C', 'D', 'E', 'F', 'G', 'A', 'B'].forEach(note => {
+            const key = document.createElement('div');
+            key.className = 'piano-key';
+            key.textContent = oct === 5 ? note : '';
+            key.dataset.note = `${note}${oct}`;
+            key.onmousedown = (e) => { e.preventDefault(); startPianoNote(key.dataset.note); };
+            key.onmouseup = () => endPianoNote(key.dataset.note);
+            key.onmouseleave = () => endPianoNote(key.dataset.note);
+            key.ontouchstart = (e) => { e.preventDefault(); startPianoNote(key.dataset.note); };
+            key.ontouchend = (e) => { e.preventDefault(); endPianoNote(key.dataset.note); };
+            octaveDiv.appendChild(key);
+        });
+        
+        // Black keys
+        ['C#', 'D#', 'F#', 'G#', 'A#'].forEach(note => {
+            const key = document.createElement('div');
+            key.className = `piano-key black ${note.toLowerCase().replace('#', '-sharp')}`;
+            key.dataset.note = `${note}${oct}`;
+            key.onmousedown = (e) => { e.preventDefault(); startPianoNote(key.dataset.note); };
+            key.onmouseup = () => endPianoNote(key.dataset.note);
+            key.onmouseleave = () => endPianoNote(key.dataset.note);
+            key.ontouchstart = (e) => { e.preventDefault(); startPianoNote(key.dataset.note); };
+            key.ontouchend = (e) => { e.preventDefault(); endPianoNote(key.dataset.note); };
+            octaveDiv.appendChild(key);
+        });
+        
+        keyboardContainer.appendChild(octaveDiv);
+    }
+}
+
+function startPianoNote(noteId) {
+    if(activePianoTouches.has(noteId)) return;
+    activePianoTouches.add(noteId);
+    userInteracted = true;
+    playPreviewTone(getFreq(noteId), 0.3);
+    
+    const recordMode = document.getElementById('pianoRecordMode');
+    if(recordMode && recordMode.checked) {
+        const pauseMode = document.getElementById('pianoPauseMode').checked;
+        
+        if(pauseMode) {
+            recordChord();
+            return;
+        }
+        
+        const chordModeCheckbox = document.getElementById('pianoChordMode');
+        const chordMode = chordModeCheckbox && chordModeCheckbox.checked;
+        
+        if(chordNotes.length === 0) {
+            chordModeWhenStarted = chordMode;
+        }
+        
+        if(chordMode) {
+            const idx = chordNotes.indexOf(noteId);
+            if(idx >= 0) {
+                chordNotes.splice(idx, 1);
+                removeChordPreview(noteId);
+                document.querySelector(`[data-note="${noteId}"]`)?.classList.remove('chord-selected');
+            } else {
+                chordNotes.push(noteId);
+                document.querySelector(`[data-note="${noteId}"]`)?.classList.add('chord-selected');
+                showChordPreview(noteId);
+                
+                if(chordNotes.length >= 4) {
+                    chordModeCheckbox.checked = false;
+                    recordChord();
+                }
+            }
+            updateChordLabel();
+        } else {
+            chordNotes.push(noteId);
+        }
+    }
+}
+
+function endPianoNote(noteId) {
+    activePianoTouches.delete(noteId);
+    
+    const recordMode = document.getElementById('pianoRecordMode');
+    const chordModeCheckbox = document.getElementById('pianoChordMode');
+    const chordMode = chordModeCheckbox && chordModeCheckbox.checked;
+    
+    if(recordMode && recordMode.checked && !chordMode && activePianoTouches.size === 0 && chordNotes.length > 0) {
+        recordChord();
+    }
+}
+
+function toggleRecordMode() {
+    const recordMode = document.getElementById('pianoRecordMode').checked;
+    if(recordMode) {
+        setRecordPosition(pianoRecordStep);
+    } else {
+        document.querySelectorAll('.record-position').forEach(el => el.classList.remove('record-position', 'ch0', 'ch1', 'ch2', 'ch3'));
+    }
+}
+
+function toggleChordMode() {
+    const checkbox = document.getElementById('pianoChordMode');
+    checkbox.checked = !checkbox.checked;
+    
+    if(!checkbox.checked && chordNotes.length > 0) {
+        recordChord();
+        clearChordPreviews();
+    }
+    updateChordLabel();
+}
+
+function showChordPreview(noteId) {
+    const format = document.getElementById('formatSelect').value;
+    const chordModeCheckbox = document.getElementById('pianoChordMode');
+    const chordMode = chordModeCheckbox && chordModeCheckbox.checked;
+    
+    const index = chordNotes.length - 1;
+    const channel = (format === 'ptttl' && chordMode) ? index : (format === 'ptttl' ? currentChannel : 0);
+    
+    const id = `c-${noteId}-${pianoRecordStep}`;
+    const cell = document.getElementById(id);
+    if(cell) {
+        cell.classList.add('chord-preview');
+        cell.classList.remove('ch0', 'ch1', 'ch2', 'ch3');
+        cell.classList.add('ch' + channel);
+    }
+}
+
+function removeChordPreview(noteId) {
+    const id = `c-${noteId}-${pianoRecordStep}`;
+    document.getElementById(id)?.classList.remove('chord-preview');
+}
+
+function clearChordPreviews() {
+    document.querySelectorAll('.chord-preview').forEach(el => {
+        el.classList.remove('chord-preview', 'ch0', 'ch1', 'ch2', 'ch3');
+    });
+    document.querySelectorAll('.chord-selected').forEach(el => el.classList.remove('chord-selected'));
+}
+
+function updateChordLabel() {
+    const label = document.getElementById('chordModeLabel');
+    if(label) {
+        label.textContent = `CHORD ${chordNotes.length}/4`;
+    }
+}
+
+function setRecordPosition(step) {
+    document.querySelectorAll('.record-position').forEach(el => el.classList.remove('record-position', 'ch0', 'ch1', 'ch2', 'ch3'));
+    pianoRecordStep = step;
+    
+    const format = document.getElementById('formatSelect').value;
+    const chordMode = document.getElementById('pianoChordMode').checked;
+    
+    for(let i = 0; i < totalSteps; i++) {
+        if(i === step) {
+            octaves.forEach(oct => {
+                notes.forEach(note => {
+                    const cell = document.getElementById(`c-${note}${oct}-${i}`);
+                    if(cell) {
+                        cell.classList.add('record-position');
+                        if(format === 'ptttl' && !chordMode) {
+                            cell.classList.add('ch' + currentChannel);
+                        }
+                    }
+                });
+            });
+            const pauseCell = document.getElementById(`c-P-${i}`);
+            if(pauseCell) {
+                pauseCell.classList.add('record-position');
+                if(format === 'ptttl' && !chordMode) {
+                    pauseCell.classList.add('ch' + currentChannel);
+                }
+            }
+        }
+    }
+}
+
+function startSelection(rowId, step) {
+    isSelecting = true;
+    selectionStart = {rowId, step};
+    clearSelection();
+    const id = `c-${rowId}-${step}`;
+    selectedCells.add(id);
+    const el = document.getElementById(id);
+    if(el) {
+        el.classList.add('selected');
+        console.log('Selection started at:', id);
+    }
+}
+
+function updateSelection(rowId, step) {
+    if(!isSelecting || !selectionStart) return;
+    clearSelection();
+    const minStep = Math.min(selectionStart.step, step);
+    const maxStep = Math.max(selectionStart.step, step);
+    
+    const allRows = ['P'];
+    octaves.forEach(oct => notes.forEach(note => allRows.push(`${note}${oct}`)));
+    const startIdx = allRows.indexOf(selectionStart.rowId);
+    const endIdx = allRows.indexOf(rowId);
+    const minRow = Math.min(startIdx, endIdx);
+    const maxRow = Math.max(startIdx, endIdx);
+    
+    for(let r = minRow; r <= maxRow; r++) {
+        for(let s = minStep; s <= maxStep; s++) {
+            const id = `c-${allRows[r]}-${s}`;
+            selectedCells.add(id);
+            document.getElementById(id)?.classList.add('selected');
+        }
+    }
+}
+
+function clearSelection() {
+    selectedCells.forEach(id => document.getElementById(id)?.classList.remove('selected'));
+    selectedCells.clear();
+}
+
+function copySelection() {
+    if(selectedCells.size === 0) return;
+    clipboard = [];
+    selectedCells.forEach(id => {
+        if(gridData[id]) {
+            const parts = id.split('-');
+            const step = parseInt(parts[parts.length - 1]);
+            const rowId = parts.slice(1, -1).join('-');
+            clipboard.push({rowId, step, data: {...gridData[id]}});
+        }
+    });
+    if(clipboard.length > 0) {
+        const status = document.getElementById('saveStatus');
+        status.innerText = `COPIED ${clipboard.length}`;
+        status.style.opacity = 1;
+        setTimeout(() => { status.innerText = 'SAVED ✓'; status.style.opacity = 0; }, 1500);
+    }
+}
+
+function pasteSelection() {
+    if(clipboard.length === 0) return;
+    saveHistory();
+    const minStep = Math.min(...clipboard.map(c => c.step));
+    const offset = pianoRecordStep - minStep;
+    
+    clipboard.forEach(item => {
+        const newStep = item.step + offset;
+        const id = `c-${item.rowId}-${newStep}`;
+        gridData[id] = {...item.data};
+        updateNoteStyle(id);
+    });
+    
+    if(isPTTTL) gridToChannelData();
+    updateRTTTLString();
+    autoSave();
+    clearSelection();
+}
+
+function rebuildGridToChannelMap() {
+    if(!isPTTTL) return;
+    gridToChannelMap = {};
+    for(let ch = 0; ch < 4; ch++) {
+        channelData[ch].forEach((noteData, idx) => {
+            Object.keys(gridData).forEach(id => {
+                const data = gridData[id];
+                if(data.channel === ch && data.originalNote === noteData.originalNote && data.dur === noteData.dur) {
+                    if(!gridToChannelMap[id]) {
+                        gridToChannelMap[id] = {channel: ch, index: idx};
+                    }
+                }
+            });
+        });
+    }
+}
+
+function gridToChannelData() {
+    channelData = {0: [], 1: [], 2: [], 3: []};
+    const dOct = document.getElementById('defOct').value;
+    
+    for(let ch = 0; ch < 4; ch++) {
+        const channelNotes = [];
+        Object.keys(gridData).forEach(key => {
+            const data = gridData[key];
+            if(data.channel === ch) {
+                const parts = key.split('-');
+                const step = parseInt(parts[parts.length - 1]);
+                const rowId = parts.slice(1, -1).join('-');
+                channelNotes.push({step, rowId, data});
+            }
+        });
+        channelNotes.sort((a, b) => a.step - b.step);
+        
+        channelNotes.forEach(item => {
+            let originalNote = item.data.originalNote;
+            
+            if(!originalNote) {
+                if(item.rowId === 'P') {
+                    originalNote = 'p';
+                } else {
+                    const match = item.rowId.match(/([A-G][#b]?)(\d)/);
+                    if(match) {
+                        const baseNote = match[1].toLowerCase();
+                        const oct = match[2];
+                        originalNote = oct == dOct ? baseNote : baseNote + oct;
+                    }
+                }
+            }
+            
+            channelData[ch].push({
+                note: item.rowId,
+                originalNote: originalNote,
+                dur: parseInt(item.data.dur),
+                dot: item.data.dot,
+                vibrato: item.data.vibrato || false,
+                vibratoFreq: item.data.vibratoFreq || defaultVibratoFreq,
+                vibratoVariance: item.data.vibratoVariance || defaultVibratoVariance
+            });
+        });
+    }
+}
+
+function skipStep() {
+    const durValue = parseInt(document.getElementById('placeDur').value);
+    const useDot = document.getElementById('pianoDotMode').checked;
+    pianoRecordStep += Math.round(16 / durValue * (useDot ? 1.5 : 1));
+    setRecordPosition(pianoRecordStep);
+}
+
+function recordChord() {
+    const format = document.getElementById('formatSelect').value;
+    const useDot = document.getElementById('pianoDotMode').checked;
+    const useVibrato = document.getElementById('pianoVibratoMode').checked;
+    const usePause = document.getElementById('pianoPauseMode').checked;
+    const chordMode = chordModeWhenStarted;
+    
+    console.log('=== RECORD CHORD DEBUG ===');
+    console.log('Format:', format);
+    console.log('Chord Mode (captured at start):', chordMode);
+    console.log('Current Channel:', currentChannel);
+    console.log('Chord Notes:', chordNotes);
+    
+    saveHistory();
+    
+    const recordedIds = [];
+    
+    if(usePause) {
+        const channel = format === 'ptttl' ? currentChannel : 0;
+        const id = `c-P-${pianoRecordStep}`;
+        gridData[id] = {
+            dur: document.getElementById('placeDur').value,
+            dot: useDot,
+            channel: channel
+        };
+        recordedIds.push(id);
+        console.log('Recorded Pause:', id, 'Channel:', channel);
+    } else {
+        chordNotes.forEach((noteId, index) => {
+            const channel = (format === 'ptttl' && chordMode) ? index : (format === 'ptttl' ? currentChannel : 0);
+            const id = `c-${noteId}-${pianoRecordStep}`;
+            
+            console.log('Recording Note:', noteId, 'Index:', index, 'Channel:', channel);
+            
+            if(!gridData[id]) {
+                const vibratoFreq = parseInt(document.getElementById('pianoVibratoFreq').value) || defaultVibratoFreq;
+                const vibratoVariance = parseInt(document.getElementById('pianoVibratoVariance').value) || defaultVibratoVariance;
+                gridData[id] = {
+                    dur: document.getElementById('placeDur').value,
+                    dot: useDot,
+                    vibrato: useVibrato,
+                    vibratoFreq: vibratoFreq,
+                    vibratoVariance: vibratoVariance,
+                    channel: channel
+                };
+                recordedIds.push(id);
+            }
+        });
+    }
+    
+    console.log('Recorded IDs:', recordedIds);
+    console.log('GridData after recording:', gridData);
+    
+    clearChordPreviews();
+    
+    recordedIds.forEach(id => {
+        console.log('Updating style for:', id, 'Data:', gridData[id]);
+        updateNoteStyle(id);
+    });
+    
+    if(format === 'ptttl') {
+        recordedIds.forEach(id => {
+            const data = gridData[id];
+            const ch = data.channel;
+            const newIndex = channelData[ch].length;
+            
+            const [_, rowId, step] = id.split('-');
+            let originalNote = rowId === 'P' ? 'p' : rowId.toLowerCase();
+            const match = rowId.match(/([A-G][#b]?)(\d)/);
+            if(match) {
+                const dOct = document.getElementById('defOct').value;
+                const baseNote = match[1].toLowerCase();
+                const oct = match[2];
+                originalNote = oct == dOct ? baseNote : baseNote + oct;
+            }
+            
+            channelData[ch].push({
+                note: rowId,
+                originalNote: originalNote,
+                dur: parseInt(data.dur),
+                dot: data.dot,
+                vibrato: data.vibrato || false,
+                vibratoFreq: data.vibratoFreq || defaultVibratoFreq,
+                vibratoVariance: data.vibratoVariance || defaultVibratoVariance
+            });
+            gridToChannelMap[id] = {channel: ch, index: newIndex};
+        });
+    }
+    updateRTTTLString();
+    autoSave();
+    
+    const durValue = parseInt(document.getElementById('placeDur').value);
+    pianoRecordStep += Math.round(16 / durValue * (useDot ? 1.5 : 1));
+    chordNotes = [];
+    chordModeWhenStarted = false;
+    updateChordLabel();
+    setRecordPosition(pianoRecordStep);
+    
+    recordedIds.forEach(id => {
+        document.getElementById(id)?.classList.remove('record-position');
+    });
+}
+
+init();
+</script>
+</body>
+</html>
